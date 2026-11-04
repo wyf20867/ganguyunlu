@@ -148,9 +148,12 @@ def main() -> int:
         status, body = api(client, "POST", "/api/v1/agent/run", viewer,
                            json={"query": "X101 待处理巡查记录有哪些？", "max_steps": 3})
         data = body.get("data") or {}
-        denied = any(s.get("status") == 2 for s in (data.get("steps") or [])) and data.get("status") != 0
-        check("Agent 工具遵守角色权限（viewer 被拒绝）", status == 200 and denied,
-              f"status={data.get('status')} steps={[(s.get('tool_name'), s.get('status')) for s in data.get('steps') or []]}")
+        used = [s.get("tool_name") for s in (data.get("steps") or [])]
+        # 无权工具既不下发给模型、也不排入规则计划，因此 viewer 不应出现被拒绝的步骤
+        leaked = {"query_inspections", "calculate_metrics"} & set(used)
+        denied_ok = status == 200 and not leaked and data.get("status") == 0 and bool(data.get("answer"))
+        check("Agent 工具遵守角色权限（viewer 不调用无权工具）", denied_ok,
+              f"status={data.get('status')} tools={used} answer={(data.get('answer') or '')[:40]}")
 
         # 7. 建议生成 -> 审核 -> 工单 -> 回执校验 -> 完工
         status, body = api(client, "POST", "/api/v1/plans/suggest", tech,

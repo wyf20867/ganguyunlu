@@ -320,9 +320,13 @@ _PARAM_SCHEMAS: dict[str, dict] = {
 }
 
 
-def _tool_specs_for_llm() -> list[dict]:
+def _tool_specs_for_llm(role: str | None = None) -> list[dict]:
     specs = []
     for name, meta in TOOLS.items():
+        # 只把当前用户有权调用的工具交给模型：否则模型可能选中无权工具，
+        # 白白消耗一步（返回 403），也会让模型误以为该能力可用。
+        if role and (meta["roles"] is None or role not in meta["roles"]):
+            continue
         schema = _PARAM_SCHEMAS.get(name) or {
             key: {"type": "string", "description": desc} for key, desc in meta["parameters"].items()
         }
@@ -384,7 +388,7 @@ def execute_tool(name: str, args: dict, actor_id: int) -> dict:
 
 
 # ---------------- 规划器 ----------------
-def _local_plan(query: str) -> list[dict]:
+def _local_plan(query: str, role: str | None = None) -> list[dict]:
     """规则规划器：根据意图选择工具；复合任务生成依赖型多步计划。"""
     route_match = ROUTE_RE.search(query)
     route_code = route_match.group(1).upper() if route_match else None
@@ -414,6 +418,17 @@ def _local_plan(query: str) -> list[dict]:
                 "depends_on": "top_distress",
             }
         )
+    if role:
+        # 规则规划同样遵守角色授权：无权工具直接不排入计划，
+        # 而不是排进去再被 execute_tool 拒绝、让整次运行降级为“部分失败”。
+        steps = [
+            step
+            for step in steps
+            if TOOLS.get(step["tool"], {}).get("roles") and role in TOOLS[step["tool"]]["roles"]
+        ]
+    if not steps:
+        # 兜底：所有角色都可用的检索工具，避免计划被清空后没有任何可执行动作
+        steps = [{"tool": "search_knowledge", "args": {"query": query[:400], "top_k": 5}}]
     return steps[: settings.agent_max_steps]
 
 
@@ -576,17 +591,23 @@ def _run_steps(steps: list[dict], actor_id: int) -> tuple[list[dict], str, bool]
     return executed, "正常结束", False
 
 
-SYSTEM_PROMPT = (
+TOOL_HINTS = {
+    "query_route_health": "路况/PCI/病害/路线健康",
+    "query_inspections": "巡查记录/上报待处理",
+    "get_element_detail": "路段单元详情",
+    "calculate_metrics": "闭环率/工单指标/统计",
+    "search_knowledge_rag": "规范条文/处置依据/技术标准（Agentic RAG 增强版，优先使用）",
+    "search_knowledge": "简单单次检索（不需要迭代）",
+}
+
+SYSTEM_PROMPT_TEMPLATE = (
     "你是甘谷县道路智慧运维平台的智能助手（Agentic RAG 增强模式），只能通过工具获取事实，禁止编造数据或条文号。\n"
     "\n"
-    "【工具选择】\n"
-    "- 路况/PCI/病害/路线健康 → query_route_health\n"
-    "- 巡查记录/上报待处理 → query_inspections\n"
-    "- 路段单元详情 → get_element_detail\n"
-    "- 闭环率/工单指标/统计 → calculate_metrics\n"
-    "- 规范条文/处置依据/技术标准 → search_knowledge_rag（Agentic RAG 增强版，优先使用）\n"
-    "- 简单单次检索（不需要迭代） → search_knowledge（基础版）\n"
+    "【当前账号角色】{role}\n"
+    "【可用工具】\n"
+    "{tool_lines}\n"
     "\n"
+    "{scope_note}"
     "【Agentic RAG 工作流】处理涉及规范依据的问题时：\n"
     "1. 先用 search_knowledge_rag 检索，观察返回的 recall_quality 和 need_more\n"
     "2. recall_quality=poor 时，改写关键词（补病害类型或规范编号）再检索\n"
@@ -594,8 +615,32 @@ SYSTEM_PROMPT = (
     "\n"
     "【协同示例】用户问'X101 裂缝怎么处理' → query_route_health(X101) 拿 top_distress → search_knowledge_rag('X101 裂缝处治规范', distress_type='裂缝类') → 综合作答\n"
     "\n"
-    "【约束】参数错误或权限不足修正后重试或停止；最终回答不超过 200 字，先结论再关键数据，引用注明来源。"
+    "【约束】只能调用上面列出的工具，列表之外的名称一律视为不存在；参数错误或权限不足修正后重试或停止；"
+    "最终回答不超过 200 字，先结论再关键数据，引用注明来源。"
 )
+
+
+def _system_prompt(role: str | None) -> str:
+    """按角色生成系统提示词：提示词与 tool specs 必须同时裁剪，
+    否则模型会照着提示词去调用已经下线的工具，白跑一步再收到 403。"""
+    allowed = [
+        name
+        for name, meta in TOOLS.items()
+        if name in TOOL_HINTS and (not role or (meta["roles"] and role in meta["roles"]))
+    ]
+    tool_lines = "\n".join(f"- {TOOL_HINTS[name]} → {name}" for name in allowed) or "- 无可用工具"
+    denied = [name for name in TOOL_HINTS if name not in allowed]
+    scope_note = (
+        f"【权限说明】{role} 角色无权使用 {'、'.join(denied)}；用户问到相关指标或记录时，"
+        "直接说明需要技术员及以上权限，不要调用工具，也不要凭印象给数字。\n\n"
+        if denied
+        else ""
+    )
+    return SYSTEM_PROMPT_TEMPLATE.format(role=role or "未知", tool_lines=tool_lines, scope_note=scope_note)
+
+
+# 兼容旧引用：默认（不限定角色）提示词
+SYSTEM_PROMPT = _system_prompt(None)
 
 SUMMARY_PROMPT = (
     "基于以上全部工具真实返回，用中文给出不超过 200 字的最终回答：先结论，再关键数据；"
@@ -710,9 +755,9 @@ def _run_llm_loop(
     """
     started = time.perf_counter()
     budget = max(settings.agent_llm_total_timeout, 1)
-    specs = _tool_specs_for_llm()
+    specs = _tool_specs_for_llm(actor.role)
     messages: list[dict[str, Any]] = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": _system_prompt(actor.role)},
         {"role": "user", "content": query},
     ]
     steps: list[dict] = []
@@ -965,7 +1010,7 @@ def _unavailable_reason(cfg: LLMConfig) -> str | None:
 
 
 def _run_local_plan(query: str, actor: User, force_local: bool, reason: str | None = None) -> dict:
-    plan = _local_plan(query)
+    plan = _local_plan(query, actor.role)
     executed, stop_reason, timed_out = _run_steps(plan, actor.id)
     answer, citations, status = _compose_answer(query, executed, "local")
     error_message = reason

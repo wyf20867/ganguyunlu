@@ -228,13 +228,31 @@ def test_agent_multi_step_dependency(client, tech_headers):
 
 
 def test_agent_role_permission_enforced(client, viewer_headers):
+    """A-04 / C-04：viewer 的计划里不应出现无权工具；即便绕过规划，底层执行仍拒绝。"""
+    from app.core.errors import BizError
+    from app.services.agent import _local_plan, execute_tool
+
+    plan_tools = [step["tool"] for step in _local_plan("查一下最近的巡查记录", "viewer")]
+    assert "query_inspections" not in plan_tools, "无权工具不应排入 viewer 的执行计划"
+
     data = client.post(
         f"{API}/agent/run",
         json={"query": "查一下最近的巡查记录", "max_steps": 3, "force_local": True},
         headers=viewer_headers,
     ).json()["data"]
-    denied = [step for step in data["steps"] if step["status"] == 2]
-    assert denied, "viewer 调用 query_inspections 应被拒绝并记录"
+    tools = [step["tool_name"] for step in data["steps"]]
+    assert "query_inspections" not in tools
+    assert all(step["status"] != 2 for step in data["steps"]), "不应出现被拒绝的步骤"
+
+    # 双层防护：即使计划被绕过，execute_tool 仍按角色拦截
+    me = client.get(f"{API}/auth/me", headers=viewer_headers).json()["data"]
+    try:
+        execute_tool("query_inspections", {"limit": 1}, me["id"])
+    except BizError as exc:
+        assert exc.http_status == 403
+        assert exc.code == 4030
+    else:  # pragma: no cover - 权限失效时直接失败
+        raise AssertionError("viewer 直接调用 query_inspections 应被拒绝")
 
 
 # ---------------- Agent 模型通道（function calling） ----------------
@@ -714,3 +732,39 @@ def test_agent_run_idempotent_returns_same_run(client, tech_headers):
     second = client.post(f"{API}/agent/run", json=payload, headers=headers)
     assert first.status_code == 200 and second.status_code == 200
     assert first.json()["data"]["run_no"] == second.json()["data"]["run_no"]
+
+
+def test_tool_specs_filtered_by_role():
+    """A-04：交给模型的工具清单必须按角色裁剪，不能把无权工具暴露给模型。"""
+    from app.services.agent import TOOLS, _local_plan, _tool_specs_for_llm
+
+    viewer_tools = {spec["function"]["name"] for spec in _tool_specs_for_llm("viewer")}
+    admin_tools = {spec["function"]["name"] for spec in _tool_specs_for_llm("admin")}
+
+    assert "query_inspections" not in viewer_tools
+    assert "calculate_metrics" not in viewer_tools
+    assert viewer_tools <= set(TOOLS)
+    assert admin_tools == set(TOOLS)
+
+    # 规则规划同样不能把无权工具排进计划
+    viewer_plan = [step["tool"] for step in _local_plan("本月工单闭环率怎么样", "viewer")]
+    admin_plan = [step["tool"] for step in _local_plan("本月工单闭环率怎么样", "admin")]
+    assert "calculate_metrics" not in viewer_plan
+    assert "calculate_metrics" in admin_plan
+    # 计划被裁剪后不能为空，否则运行没有任何可执行动作
+    assert viewer_plan
+
+
+def test_system_prompt_scoped_to_role():
+    """A-04：提示词与工具清单必须同时裁剪，否则模型会照提示词调用无权工具。"""
+    from app.services.agent import TOOL_HINTS, _system_prompt
+
+    viewer_prompt = _system_prompt("viewer")
+    admin_prompt = _system_prompt("admin")
+
+    assert "→ calculate_metrics" not in viewer_prompt
+    assert "→ query_inspections" not in viewer_prompt
+    assert "权限说明" in viewer_prompt
+    assert "→ calculate_metrics" in admin_prompt
+    for name in TOOL_HINTS:
+        assert f"→ {name}" in admin_prompt

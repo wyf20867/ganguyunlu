@@ -4,7 +4,7 @@
 
 ## 一、快速结论
 
-- **项目状态：可运行**（后端 + 前端 + MySQL 3307 + 样例数据 + RAG/Agent 均已验证；2026-11-04 全链路复验：pytest 40 项、冒烟 33/33、RAG 固定评估 3 项 100%）。版本 **v1.0.0**，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+- **项目状态：可运行**（后端 + 前端 + MySQL 3307 + 样例数据 + RAG/Agent 均已验证；2026-11-04 全链路复验：pytest 42 项、冒烟 33/33、RAG 固定评估 3 项 100%）。版本 **v1.0.0**，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
 - **前端入口（构建后由 FastAPI 直接托管）：** <http://127.0.0.1:8000/#/login>
 - **前端入口文件：** `frontend/dist/index.html`
 - **接口文档（Swagger）：** <http://127.0.0.1:8000/docs>
@@ -37,7 +37,7 @@ d:\zhihuiyunwei
 │  │  ├─ adapters/                   # 外部模型/服务适配层（轨迹 GPX 解析等）
 │  │  ├─ services/                   # 抽取、挂接、RAG、Agent、工单、PCI、建议、导出、审计、llm
 │  │  └─ api/                        # 11 个路由模块（45 条 OpenAPI 路径）
-│  ├─ tests/test_api.py              # pytest 40 项
+│  ├─ tests/test_api.py              # pytest 42 项
 │  └─ requirements.txt               # pip 兜底清单（日常用 uv / pyproject.toml）
 ├─ frontend/                         # 前端：Vue 3 + Vite + Pinia + Element Plus + ECharts
 │  ├─ src/
@@ -220,7 +220,7 @@ npm run dev
 
 | 验证 | 命令 | 结果 |
 | --- | --- | --- |
-| pytest | `uv run pytest` | **40 passed**（含权限隔离、幂等、索引同步、检索权重、脱敏用例；qwen-plus/Ollama 不可用时自动 skip） |
+| pytest | `uv run pytest` | **42 passed**（含权限隔离、幂等、索引同步、检索权重、脱敏用例；qwen-plus/Ollama 不可用时自动 skip） |
 | 端到端冒烟 | `uv run python scripts/smoke_test.py` | **33/33 通过** |
 | RAG 固定评估 | `uv run python scripts/rag_eval.py` | 命中率 100%、有依据回答 100%、资料外处理 100% |
 | 指标实测（7.1 复算） | `uv run python scripts/eval.py --split test --metrics all --n 30` | 挂接率 99.4%、定位准确率 100%、严重度一致率 100%、字段级 F1 1.0、JSON 合法率 100%、P95 7.05s、系统耗时 6.01s、贯通时延 2.09h 均达标；闭环率 78.4%（低于 85% 目标，真实实测）；报告见 `data/eval/metrics/report.json` |
@@ -235,6 +235,7 @@ npm run dev
 > - 幂等：`audit.store_idempotent` 统一 `json.dumps(default=str)`，修复响应含 `datetime` 时写 `t_idempotency` 失败；巡查创建接入幂等键。此前前端每次写都带 `Idempotency-Key`，Agent 运行会因此 500、巡查重复提交会建两条记录。
 > - RAG：新增资料版本更新 `PUT /knowledge/files/{file_no}`（删旧分块 + 重建），检索支持 `bm25_weight` 并回显 `weights`/`query_expansion`；收紧提示词并新增 `_strip_contradictory_refusal()`，消除「已引用条文又声明资料不足」。
 > - Agent：新增 `t_agent_run.stop_reason` 并写入正常结束/达到最大步数/预算用尽/模型失败；页面历史记录展示结束原因。达到步数/预算上限时状态由「成功」改为「部分成功」，不再虚报完成。旧库由 `init_db.py` 自动补列。
+> - Agent 工具权限：系统提示词与工具清单按角色生成（此前 viewer 也会看到 `query_inspections`/`calculate_metrics`，模型照提示词调用后被 403，白耗一步并把运行标成部分失败）。现无权工具既不下发也不排入规则计划，viewer 提问指标时如实说明权限不足、不编数字。
 > - 部署：`scripts/start_mysql.ps1` 改 WMI 拉起（不再被会话回收）+ 端口轮询 + 失败打印日志，且只监听 `127.0.0.1`。
 > - 文档：新增 [`docs/验收记录_四阶段.md`](docs/验收记录_四阶段.md)、`CHANGELOG.md`、`VERSION`。
 
@@ -353,7 +354,7 @@ uv run python scripts/dual_chain_degrade_check.py
 | Agent 工具编排与多步执行 | 是 | `backend/app/services/agent.py` 6 工具（含 `search_knowledge_rag`）、依赖多步、步骤落库、RBAC |
 | LLM 可配置且未配置可降级 | 是 | 双链路 `.env`；`/knowledge/model-health` 与 `/agent/model-health` 分别自检；`plan_source=llm:qwen-plus/llm:qwen3:1.7b/local`；RAG `mode=llm/extractive` |
 | 工程规范（requirements/.env/docs/日志/异常） | 是 | `backend/requirements.txt`、`.env.example`、`/docs`、`logs/app.log`、全局异常 |
-| 测试用例 | 是 | `backend/tests/test_api.py` 40 项 + 冒烟 33 项 + RAG 评估 10 题 |
+| 测试用例 | 是 | `backend/tests/test_api.py` 42 项 + 冒烟 33 项 + RAG 评估 10 题 |
 | **A-02 真实大模型参与工具选择/参数/下一步决策** | **是** | `backend/app/services/agent.py` qwen-plus function calling 循环 + 三级降级；`data/eval/agent/run_20261103_150401.json`（5 条 `llm:qwen-plus` 任务、多步依赖、viewer 拦截、工具失败、local 对比）+ `data/eval/agent/degrade_20261103_150302.json`（双链路降级独立性） |
 | 可运行演示 | 是 | <http://127.0.0.1:8000/#/login>，浏览器已验证登录/看板/RAG/Agent |
 
