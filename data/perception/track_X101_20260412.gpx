@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="gangu-ops-sim" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>X101 2026-04-12 巡查轨迹（模拟 8m 偏移）</name><trkseg>
+    <trkpt lat="34.795976" lon="105.340462"></trkpt>
+    <trkpt lat="34.796000" lon="105.340519"></trkpt>
+    <trkpt lat="34.796025" lon="105.340576"></trkpt>
+    <trkpt lat="34.796049" lon="105.340633"></trkpt>
+    <trkpt lat="34.796074" lon="105.340689"></trkpt>
+    <trkpt lat="34.796098" lon="105.340746"></trkpt>
+    <trkpt lat="34.796123" lon="105.340803"></trkpt>
+    <trkpt lat="34.796147" lon="105.340859"></trkpt>
+    <trkpt lat="34.796172" lon="105.340916"></trkpt>
+    <trkpt lat="34.796196" lon="105.340972"></trkpt>
+    <trkpt lat="34.796221" lon="105.341029"></trkpt>
+    <trkpt lat="34.796245" lon="105.341085"></trkpt>
+    <trkpt lat="34.796270" lon="105.341141"></trkpt>
+    <trkpt lat="34.796294" lon="105.341198"></trkpt>
+    <trkpt lat="34.796318" lon="105.341254"></trkpt>
+    <trkpt lat="34.796343" lon="105.341310"></trkpt>
+    <trkpt lat="34.796367" lon="105.341366"></trkpt>
+    <trkpt lat="34.796392" lon="105.341422"></trkpt>
+    <trkpt lat="34.796416" lon="105.341478"></trkpt>
+    <trkpt lat="34.796440" lon="105.341534"></trkpt>
+    <trkpt lat="34.796465" lon="105.341590"></trkpt>
+    <trkpt lat="34.796489" lon="105.341646"></trkpt>
+    <trkpt lat="34.796513" lon="105.341702"></trkpt>
+    <trkpt lat="34.796538" lon="105.341758"></trkpt>
+    <trkpt lat="34.796562" lon="105.341813"></trkpt>
+    <trkpt lat="34.796586" lon="105.341869"></trkpt>
+    <trkpt lat="34.796611" lon="105.341925"></trkpt>
+    <trkpt lat="34.796635" lon="105.341980"></trkpt>
+    <trkpt lat="34.796659" lon="105.342036"></trkpt>
+    <trkpt lat="34.796683" lon="105.342091"></trkpt>
+    <trkpt lat="34.796708" lon="105.342147"></trkpt>
+    <trkpt lat="34.796732" lon="105.342202"></trkpt>
+    <trkpt lat="34.796756" lon="105.342257"></trkpt>
+    <trkpt lat="34.796780" lon="105.342313"></trkpt>
+    <trkpt lat="34.796805" lon="105.342368"></trkpt>
+    <trkpt lat="34.796829" lon="105.342423"></trkpt>
+  </trkseg></trk>
+</gpx>

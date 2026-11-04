@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 环境与运行时
+.env
+logs/*.log
+.runtime/
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# 数据库与导出
+*.db
+*.sqlite3
+data/exports/
+data/uploads/
+data/tmp/
+
+# 编辑器与本地记录
+.idea/
+.screenshots/
+.workbuddy/

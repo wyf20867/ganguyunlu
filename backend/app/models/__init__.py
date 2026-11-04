@@ -1,0 +1,17 @@
+from app.models.entities import (  # noqa: F401
+    AgentRun,
+    AgentStep,
+    IdempotencyKey,
+    InspectionItem,
+    InspectionRecord,
+    KnowledgeChunk,
+    KnowledgeDoc,
+    KnowledgeFile,
+    MaintenancePlan,
+    OperationLog,
+    ReviewLog,
+    Route,
+    RouteElement,
+    User,
+    WorkOrder,
+)

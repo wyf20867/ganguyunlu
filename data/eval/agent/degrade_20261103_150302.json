@@ -1,0 +1,103 @@
+{
+  "generated_at": "20261103_150302",
+  "missing_key": {
+    "label": "A-模拟 qwen-plus key 缺失",
+    "base_url": "http://127.0.0.1:8001",
+    "rag_health": {
+      "status": "ok",
+      "model": "qwen3:1.7b",
+      "provider": "ollama",
+      "message": "qwen3:1.7b 可用（ollama），探活+补全 2355 ms。"
+    },
+    "agent_health": {
+      "status": "missing_key",
+      "active": "llm:qwen3:1.7b",
+      "primary_status": "missing_key",
+      "fallback_status": "ok"
+    },
+    "rag_answer": {
+      "mode": "llm",
+      "refused": false,
+      "citations": 4,
+      "planner_note": "已调用 RAG 模型 qwen3:1.7b（ollama）。"
+    },
+    "agent_run": {
+      "plan_source": "llm:qwen3:1.7b",
+      "steps_count": 1,
+      "error_message": "主模型 qwen-plus 不可用：未配置 API Key（AGENT_LLM_API_KEY / DASHSCOPE_API_KEY），已降级为 qwen3:1.7b",
+      "tools": [
+        "query_route_health"
+      ],
+      "duration_ms": 18594
+    }
+  },
+  "ollama_down": {
+    "label": "B-模拟 Ollama 不可达",
+    "base_url": "http://127.0.0.1:8002",
+    "rag_health": {
+      "status": "unreachable",
+      "model": "qwen3:1.7b",
+      "provider": "ollama",
+      "message": "Ollama 服务不可达（http://127.0.0.1:9）：探活失败：[WinError 10061] 由于目标计算机积极拒绝，无法连接。"
+    },
+    "agent_health": {
+      "status": "ok",
+      "active": "llm:qwen-plus",
+      "primary_status": "ok",
+      "fallback_status": "unreachable"
+    },
+    "rag_answer": {
+      "mode": "extractive",
+      "refused": false,
+      "citations": 4,
+      "planner_note": "RAG 模型 qwen3:1.7b 调用失败，已降级为抽取式回答。"
+    },
+    "agent_run": {
+      "plan_source": "llm:qwen-plus",
+      "steps_count": 1,
+      "error_message": null,
+      "tools": [
+        "query_route_health"
+      ],
+      "duration_ms": 5371
+    }
+  },
+  "checks": [
+    [
+      "A: Agent 主链路报告 missing_key",
+      true
+    ],
+    [
+      "A: Agent 降级到 Ollama（active=llm:qwen3:1.7b）",
+      true
+    ],
+    [
+      "A: 运行记录 plan_source 标明 Ollama",
+      true
+    ],
+    [
+      "A: 提示“未配置/API Key”且功能未不可用",
+      true
+    ],
+    [
+      "A: RAG 链路不受影响（Ollama 正常、带引用）",
+      true
+    ],
+    [
+      "B: RAG 链路报告不可达",
+      true
+    ],
+    [
+      "B: RAG 问答降级为抽取式",
+      true
+    ],
+    [
+      "B: Agent 主链路不受影响（qwen-plus）",
+      true
+    ],
+    [
+      "B: Agent 运行仍由 qwen-plus 完成",
+      true
+    ]
+  ]
+}

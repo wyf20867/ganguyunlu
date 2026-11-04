@@ -1,0 +1,32 @@
+[project]
+name = "zhihuiyunwei"
+version = "1.1.0"
+description = "甘谷云路 · 甘谷县道路智慧运维数据底座与养护决策平台"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "sqlalchemy>=2.0.30",
+    "pymysql>=1.1.1",
+    "pyjwt>=2.9.0",
+    "bcrypt>=4.2.0",
+    "python-dotenv>=1.0.1",
+    "python-multipart>=0.0.20",
+    "python-docx>=1.1.2",
+    "pypdf>=5.1.0",
+    "httpx>=0.28.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3.0"]
+
+[tool.uv]
+# 仅做依赖管理，本项目不作为可安装包（代码在 backend/ 下按脚本方式运行）
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]
+python_files = ["test_*.py"]
+addopts = "-q"

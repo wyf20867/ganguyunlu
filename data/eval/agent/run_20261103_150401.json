@@ -1,0 +1,608 @@
+{
+  "generated_at": "20261103_150401",
+  "base_url": "http://127.0.0.1:8000",
+  "env": {
+    "DASHSCOPE_API_KEY_set": true,
+    "DASHSCOPE_API_KEY_tail4": "7m2l"
+  },
+  "rag_health": {
+    "label": "rag",
+    "configured": true,
+    "provider": "ollama",
+    "base_url": "http://127.0.0.1:11434",
+    "model": "qwen3:1.7b",
+    "api_key_set": false,
+    "api_key_tail": "",
+    "deep": true,
+    "status": "ok",
+    "probe_ms": 1912,
+    "reply": "正常",
+    "available_models": [
+      "bge-m3:latest",
+      "qwen3.5:2b",
+      "qwen3:1.7b"
+    ],
+    "message": "qwen3:1.7b 可用（ollama），探活+补全 1912 ms。"
+  },
+  "agent_health": {
+    "label": "agent",
+    "configured": true,
+    "provider": "openai_compatible",
+    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "model": "qwen-plus",
+    "api_key_set": true,
+    "api_key_tail": "7m2l",
+    "deep": true,
+    "status": "ok",
+    "probe_ms": 892,
+    "reply": "正常",
+    "available_models": [],
+    "message": "qwen-plus 可用（openai_compatible），探活+补全 892 ms。",
+    "primary": {
+      "label": "agent",
+      "configured": true,
+      "provider": "openai_compatible",
+      "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "model": "qwen-plus",
+      "api_key_set": true,
+      "api_key_tail": "7m2l",
+      "deep": true,
+      "status": "ok",
+      "probe_ms": 892,
+      "reply": "正常",
+      "available_models": [],
+      "message": "qwen-plus 可用（openai_compatible），探活+补全 892 ms。"
+    },
+    "fallback": {
+      "label": "agent-fallback",
+      "configured": true,
+      "provider": "ollama",
+      "base_url": "http://127.0.0.1:11434",
+      "model": "qwen3:1.7b",
+      "api_key_set": false,
+      "api_key_tail": "",
+      "deep": true,
+      "status": "ok",
+      "probe_ms": 1882,
+      "reply": "正常",
+      "available_models": [
+        "bge-m3:latest",
+        "qwen3.5:2b",
+        "qwen3:1.7b"
+      ],
+      "message": "qwen3:1.7b 可用（ollama），探活+补全 1882 ms。"
+    },
+    "active": "llm:qwen-plus",
+    "degraded": false
+  },
+  "summary": [
+    {
+      "label": "1-单工具-路况",
+      "plan_source": "llm:qwen-plus",
+      "status": 0,
+      "steps_count": 1,
+      "duration_ms": 5135,
+      "tools": [
+        "query_route_health"
+      ],
+      "model_calls": 2
+    },
+    {
+      "label": "2-单工具-规范检索",
+      "plan_source": "llm:qwen-plus",
+      "status": 0,
+      "steps_count": 1,
+      "duration_ms": 4908,
+      "tools": [
+        "search_knowledge"
+      ],
+      "model_calls": 2
+    },
+    {
+      "label": "3-多步依赖-路况到处置依据",
+      "plan_source": "llm:qwen-plus",
+      "status": 0,
+      "steps_count": 2,
+      "duration_ms": 6120,
+      "tools": [
+        "query_route_health",
+        "search_knowledge"
+      ],
+      "model_calls": 2
+    },
+    {
+      "label": "4-viewer-权限拦截",
+      "plan_source": "llm:qwen-plus",
+      "status": 1,
+      "steps_count": 1,
+      "duration_ms": 3345,
+      "tools": [
+        "query_inspections"
+      ],
+      "model_calls": 2
+    },
+    {
+      "label": "5-工具失败-不存在的路段单元",
+      "plan_source": "llm:qwen-plus",
+      "status": 1,
+      "steps_count": 1,
+      "duration_ms": 4776,
+      "tools": [
+        "get_element_detail"
+      ],
+      "model_calls": 2
+    },
+    {
+      "label": "6-同任务-规则规划器对比",
+      "plan_source": "local",
+      "status": 0,
+      "steps_count": 2,
+      "duration_ms": 42,
+      "tools": [
+        "query_route_health",
+        "search_knowledge"
+      ],
+      "model_calls": 0
+    }
+  ],
+  "rag_summary": [
+    {
+      "label": "R1-RAG带引用回答",
+      "mode": "llm",
+      "refused": false,
+      "citations": 4
+    },
+    {
+      "label": "R2-RAG资料外拒答",
+      "mode": "no_evidence",
+      "refused": true,
+      "citations": 0
+    }
+  ],
+  "runs": [
+    {
+      "label": "1-单工具-路况",
+      "query": "X103 的路况怎么样？",
+      "force_local": false,
+      "run_no": "AR2026110315040779",
+      "plan_source": "llm:qwen-plus",
+      "planner": "llm:qwen-plus",
+      "llm_model": "qwen-plus",
+      "llm_provider": "openai_compatible",
+      "plan_meta": {
+        "model": "qwen-plus",
+        "provider": "openai_compatible",
+        "label": "agent",
+        "model_calls": 2,
+        "model_ms": 5098,
+        "nudges": 0,
+        "auto_retrievals": 0,
+        "stop_reason": "正常结束",
+        "budget_seconds": 90,
+        "total_ms": 5122
+      },
+      "status": 0,
+      "steps_count": 1,
+      "duration_ms": 5135,
+      "error_message": null,
+      "answer": "X103路（新兴—安远）路况总体良好，PCI均值80.3，但存在薄弱单元：K37+500–K38+000段（PCI 66.7）和K37+000–K37+500段（PCI 67.3）。病害以裂缝类（26%）、坑槽（18.1%）、车辙（13.3%）为主，待处理记录58条。数据来源：甘谷县道路智慧运维平台路况健康查询。",
+      "citations": [],
+      "steps": [
+        {
+          "step_index": 1,
+          "tool_name": "query_route_health",
+          "tool_input": {
+            "route_code": "X103"
+          },
+          "status": 0,
+          "latency_ms": 19,
+          "error_message": null,
+          "tool_output_preview": "{\"routes\": [{\"pci_avg\": 80.3, \"pci_min\": 66.7, \"route_code\": \"X103\", \"route_name\": \"新兴—安远\", \"distribution\": {\"中\": 36, \"优\": 13, \"次\": 11, \"良\": 48}, \"top_distress\": [{\"type\": \"裂缝类\", \"count\": 86, \"ratio\": 0.26}, {\"type\": \"坑槽\", \"count\": 60, \"ratio\": 0.181}, {\"type\": \"车辙\", \"count\": 44, \"ratio\": 0.133}], \"weak_elements\": [{\"pci\": 66.7, \"element_id\": \"X103-K37+500-K38+000-PV-076\"}, {\"pci\": 67.3, \"element_id\": \"X103-K37+000-K37+500-PV-075\"}, {\"pci\": 67.4, \"element_id\": \"X103-K44+000-K44+500-PV-089\"}], \"pavement_units\": 108, \"pending_records\": 58}]}"
+        }
+      ]
+    },
+    {
+      "label": "2-单工具-规范检索",
+      "query": "沥青路面坑槽修补有哪些规范要求？",
+      "force_local": false,
+      "run_no": "AR2026110315041280",
+      "plan_source": "llm:qwen-plus",
+      "planner": "llm:qwen-plus",
+      "llm_model": "qwen-plus",
+      "llm_provider": "openai_compatible",
+      "plan_meta": {
+        "model": "qwen-plus",
+        "provider": "openai_compatible",
+        "label": "agent",
+        "model_calls": 2,
+        "model_ms": 4876,
+        "nudges": 0,
+        "auto_retrievals": 0,
+        "stop_reason": "正常结束",
+        "budget_seconds": 90,
+        "total_ms": 4904
+      },
+      "status": 0,
+      "steps_count": 1,
+      "duration_ms": 4908,
+      "error_message": null,
+      "answer": "沥青路面坑槽修补须依JTG 5142-2019第5.1.2条：深度＜30mm宜用冷补料临时修复，48小时内完成；≥30mm须切割规则形状、清底后热拌料分层压实，7日内完工，修补面积应大于病害并规整边缘。来源：JTG 5142-2019 5.1.2。",
+      "citations": [
+        {
+          "source": "JTG 5142-2019 5.1.2",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "5.1.2",
+          "score": 0.8206,
+          "chunk_no": "CL-JTG_5142-2019-5.1.2-2019",
+          "quote": "坑槽修补\n坑槽深度小于 30mm 的，宜采用冷补料临时修复，48 小时内完成；深度大于等于 30mm 的，应切割成规则形状、清理基层后热拌沥青混合料分层压实，7 日内完成。修补面积应大于病害面积并形成规则边缘。"
+        },
+        {
+          "source": "JTG 5210-2018 4.2.1",
+          "doc_code": "JTG 5210-2018",
+          "clause_no": "4.2.1",
+          "score": 0.573,
+          "chunk_no": "CL-JTG_5210-2018-4.2.1-2018",
+          "quote": "路面损坏类型分类\n沥青路面损坏分为裂缝类（龟裂、块状裂缝、纵向裂缝、横向裂缝）、变形类（车辙、沉陷）、松散类（坑槽、松散）、其他类（泛油、修补不良）。现场记录应逐处登记桩号、损坏类型、严重程度与数量。"
+        },
+        {
+          "source": "JTG 5120-2021 7.1.1",
+          "doc_code": "JTG 5120-2021",
+          "clause_no": "7.1.1",
+          "score": 0.4865,
+          "chunk_no": "CL-JTG_5120-2021-7.1.1-2021",
+          "quote": "桥面铺装养护\n桥面铺装出现裂缝、坑槽时，应及时封水修补，修补材料应与原桥面铺装相容；桥面破损面积超过 10% 的，应进行桥面铺装整体翻修。"
+        },
+        {
+          "source": "JTG 5142-2019 6.1.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "6.1.1",
+          "score": 0.3841,
+          "chunk_no": "CL-JTG_5142-2019-6.1.1-2019",
+          "quote": "养护作业安全\n沥青路面养护作业应设置作业控制区，摆放警示标志，作业人员穿戴反光服；夜间或恶劣天气不得进行热拌沥青摊铺作业。"
+        },
+        {
+          "source": "JTG 5142-2019 5.1.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "5.1.1",
+          "score": 0.3394,
+          "chunk_no": "CL-JTG_5142-2019-5.1.1-2019",
+          "quote": "沥青路面裂缝处治\n裂缝宽度小于 3mm 的，宜采用灌缝处理，灌缝后观测 30 天；裂缝宽度大于等于 3mm 的，宜开槽灌缝或贴缝带处理。雨季前应完成裂缝封水，防止雨水下渗造成基层损坏。"
+        }
+      ],
+      "steps": [
+        {
+          "step_index": 1,
+          "tool_name": "search_knowledge",
+          "tool_input": {
+            "query": "沥青路面坑槽修补规范要求",
+            "distress_type": "坑槽"
+          },
+          "status": 0,
+          "latency_ms": 22,
+          "error_message": null,
+          "tool_output_preview": "{\"hits\": [{\"score\": 0.8206, \"content\": \"坑槽修补\\n坑槽深度小于 30mm 的，宜采用冷补料临时修复，48 小时内完成；深度大于等于 30mm 的，应切割成规则形状、清理基层后热拌沥青混合料分层压实，7 日内完成。修补面积应大于病害面积并形成规则边缘。\", \"page_no\": null, \"chunk_no\": \"CL-JTG_5142-2019-5.1.2-2019\", \"doc_code\": \"JTG 5142-2019\", \"clause_no\": \"5.1.2\", \"bm25_score\": 1.0, \"source_name\": \"JTG 5142-2019 5.1.2\", \"source_type\": \"clause\", \"vector_score\": 0.2903, \"effective_date\": \"2019-12-01\"}, {\"score\": 0.573, \"content\": \"路面损坏类型分类\\n沥青路面损坏分为裂缝类（龟裂、块状裂缝、纵向裂缝、横向裂缝）、变形类（车辙、沉陷）、松散类（坑槽、松散）、其他类（泛油、修补不良）。现场记录应逐处登记桩号、损坏类型、严重程度与数量。\", \"page_no\": null, \"chunk_no\": \"CL-JTG_5210-2018-4.2.1-2018\", \"doc_cod"
+        }
+      ]
+    },
+    {
+      "label": "3-多步依赖-路况到处置依据",
+      "query": "X103 的路况怎么样？请给出病害处置依据",
+      "force_local": false,
+      "run_no": "AR2026110315041781",
+      "plan_source": "llm:qwen-plus",
+      "planner": "llm:qwen-plus",
+      "llm_model": "qwen-plus",
+      "llm_provider": "openai_compatible",
+      "plan_meta": {
+        "model": "qwen-plus",
+        "provider": "openai_compatible",
+        "label": "agent",
+        "model_calls": 2,
+        "model_ms": 6075,
+        "nudges": 0,
+        "auto_retrievals": 0,
+        "stop_reason": "正常结束",
+        "budget_seconds": 90,
+        "total_ms": 6114
+      },
+      "status": 0,
+      "steps_count": 2,
+      "duration_ms": 6120,
+      "error_message": null,
+      "answer": "X103路线PCI均值80.3，属良等路，但存在薄弱单元（最低PCI 66.7），病害以裂缝类（26%）、坑槽（18.1%）、车辙（13.3%）为主。依据JTG 5142-2019第4.2.1条：中等病害应纳入月度计划及时处治，严重病害须立即警示并启动应急处置。来源：《公路沥青路面养护技术规范》JTG 5142-2019 4.2.1。",
+      "citations": [
+        {
+          "source": "JTG 5142-2019 4.2.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "4.2.1",
+          "score": 0.7286,
+          "chunk_no": "CL-JTG_5142-2019-4.2.1-2019",
+          "quote": "病害分级处置\n轻微病害以观测和预防性养护为主；中等病害应纳入月度养护计划并及时处治；严重病害应立即设置警示、限制通行并启动应急处置。"
+        },
+        {
+          "source": "JTG 5142-2019 4.1.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "4.1.1",
+          "score": 0.4967,
+          "chunk_no": "CL-JTG_5142-2019-4.1.1-2019",
+          "quote": "养护方案编制\n养护方案应依据检测评定结果、病害类型与严重程度编制，明确处治工艺、材料、工期与验收要求；方案应经技术负责人审核后实施。"
+        },
+        {
+          "source": "甘谷县农村公路养护管理办法.md",
+          "doc_code": null,
+          "clause_no": null,
+          "score": 0.4886,
+          "chunk_no": "KF20261103001-C002",
+          "quote": "十四小时内完成应急处置方案。\n\n第五条 巡查记录应当日上报，不得跨日合并填报；记录经技术员复核后，方可进入养护建议编制环节。\n\n## 第三章 养护建议与工单\n\n第六条 养护管理站每月依据已确认病害与路况检测结果编制月度养护建议，建议应明确病"
+        },
+        {
+          "source": "甘谷县农村公路养护管理办法.md",
+          "doc_code": null,
+          "clause_no": null,
+          "score": 0.3906,
+          "chunk_no": "KF20261103001-C001",
+          "quote": "# 甘谷县农村公路养护管理办法（试行）\n\n## 第一章 总则\n\n第一条 为规范甘谷县农村公路养护管理工作，提升道路技术状况和服务水平，依据《公路法》《农村公路条例》等规定，结合本县实际制定本办法。\n\n第二条 本办法适用于县域内县道、乡道、村"
+        },
+        {
+          "source": "JTG 5210-2018 4.3.1",
+          "doc_code": "JTG 5210-2018",
+          "clause_no": "4.3.1",
+          "score": 0.2801,
+          "chunk_no": "CL-JTG_5210-2018-4.3.1-2018",
+          "quote": "病害记录要求\n病害记录应包含路线编码、桩号、损坏类型、严重程度、数量与现场照片；巡查记录应在当日完成上报，不得跨日合并填报。"
+        }
+      ],
+      "steps": [
+        {
+          "step_index": 1,
+          "tool_name": "query_route_health",
+          "tool_input": {
+            "route_code": "X103"
+          },
+          "status": 0,
+          "latency_ms": 23,
+          "error_message": null,
+          "tool_output_preview": "{\"routes\": [{\"pci_avg\": 80.3, \"pci_min\": 66.7, \"route_code\": \"X103\", \"route_name\": \"新兴—安远\", \"distribution\": {\"中\": 36, \"优\": 13, \"次\": 11, \"良\": 48}, \"top_distress\": [{\"type\": \"裂缝类\", \"count\": 86, \"ratio\": 0.26}, {\"type\": \"坑槽\", \"count\": 60, \"ratio\": 0.181}, {\"type\": \"车辙\", \"count\": 44, \"ratio\": 0.133}], \"weak_elements\": [{\"pci\": 66.7, \"element_id\": \"X103-K37+500-K38+000-PV-076\"}, {\"pci\": 67.3, \"element_id\": \"X103-K37+000-K37+500-PV-075\"}, {\"pci\": 67.4, \"element_id\": \"X103-K44+000-K44+500-PV-089\"}], \"pavement_units\": 108, \"pending_records\": 58}]}"
+        },
+        {
+          "step_index": 2,
+          "tool_name": "search_knowledge",
+          "tool_input": {
+            "query": "X103 病害处置依据"
+          },
+          "status": 0,
+          "latency_ms": 9,
+          "error_message": null,
+          "tool_output_preview": "{\"hits\": [{\"score\": 0.7286, \"content\": \"病害分级处置\\n轻微病害以观测和预防性养护为主；中等病害应纳入月度养护计划并及时处治；严重病害应立即设置警示、限制通行并启动应急处置。\", \"page_no\": null, \"chunk_no\": \"CL-JTG_5142-2019-4.2.1-2019\", \"doc_code\": \"JTG 5142-2019\", \"clause_no\": \"4.2.1\", \"bm25_score\": 1.0, \"source_name\": \"JTG 5142-2019 4.2.1\", \"source_type\": \"clause\", \"vector_score\": 0.3969, \"effective_date\": \"2019-12-01\"}, {\"score\": 0.4967, \"content\": \"养护方案编制\\n养护方案应依据检测评定结果、病害类型与严重程度编制，明确处治工艺、材料、工期与验收要求；方案应经技术负责人审核后实施。\", \"page_no\": null, \"chunk_no\": \"CL-JTG_5142-2019-4.1.1-2019\", \"doc_code\": \"JTG 5142-2019\", \"clause_no\": \"4.1.1\", \"bm25_score\": 0.8462, \"source"
+        }
+      ]
+    },
+    {
+      "label": "4-viewer-权限拦截",
+      "query": "查一下最近的巡查记录",
+      "force_local": false,
+      "run_no": "AR2026110315042382",
+      "plan_source": "llm:qwen-plus",
+      "planner": "llm:qwen-plus",
+      "llm_model": "qwen-plus",
+      "llm_provider": "openai_compatible",
+      "plan_meta": {
+        "model": "qwen-plus",
+        "provider": "openai_compatible",
+        "label": "agent",
+        "model_calls": 2,
+        "model_ms": 3331,
+        "nudges": 0,
+        "auto_retrievals": 0,
+        "stop_reason": "正常结束",
+        "budget_seconds": 90,
+        "total_ms": 3341
+      },
+      "status": 1,
+      "steps_count": 1,
+      "duration_ms": 3345,
+      "error_message": "部分工具失败或被拒绝（模型已收到错误反馈并据此作答）",
+      "answer": "权限不足，巡查记录仅对技术员、股长及管理员开放。如需协助，请联系具备权限的人员或提供其他可公开查询的信息（如路线健康状况）。",
+      "citations": [],
+      "steps": [
+        {
+          "step_index": 1,
+          "tool_name": "query_inspections",
+          "tool_input": {
+            "limit": 5
+          },
+          "status": 2,
+          "latency_ms": 2,
+          "error_message": "角色 viewer 无权调用工具 query_inspections",
+          "tool_output_preview": "null"
+        }
+      ]
+    },
+    {
+      "label": "5-工具失败-不存在的路段单元",
+      "query": "请查询路段单元 X103-K99+000-K99+500-PV-999 的详细情况",
+      "force_local": false,
+      "run_no": "AR2026110315042683",
+      "plan_source": "llm:qwen-plus",
+      "planner": "llm:qwen-plus",
+      "llm_model": "qwen-plus",
+      "llm_provider": "openai_compatible",
+      "plan_meta": {
+        "model": "qwen-plus",
+        "provider": "openai_compatible",
+        "label": "agent",
+        "model_calls": 2,
+        "model_ms": 4762,
+        "nudges": 0,
+        "auto_retrievals": 0,
+        "stop_reason": "正常结束",
+        "budget_seconds": 90,
+        "total_ms": 4771
+      },
+      "status": 1,
+      "steps_count": 1,
+      "duration_ms": 4776,
+      "error_message": "部分工具失败或被拒绝（模型已收到错误反馈并据此作答）",
+      "answer": "路段单元 X103-K99+000-K99+500-PV-999 不存在。请核对编码格式（应为标准500m单元，如X103-K0+000-K0+500-PV-001）或确认该路线是否已纳入平台管理。",
+      "citations": [],
+      "steps": [
+        {
+          "step_index": 1,
+          "tool_name": "get_element_detail",
+          "tool_input": {
+            "element_id": "X103-K99+000-K99+500-PV-999"
+          },
+          "status": 1,
+          "latency_ms": 3,
+          "error_message": "路段单元 X103-K99+000-K99+500-PV-999 不存在",
+          "tool_output_preview": "null"
+        }
+      ]
+    },
+    {
+      "label": "6-同任务-规则规划器对比",
+      "query": "X103 的路况怎么样？请给出病害处置依据",
+      "force_local": true,
+      "run_no": "AR2026110315043184",
+      "plan_source": "local",
+      "planner": "local",
+      "llm_model": null,
+      "llm_provider": null,
+      "plan_meta": {
+        "model": null,
+        "provider": null,
+        "label": "local",
+        "model_calls": 0,
+        "model_ms": 0,
+        "nudges": 0,
+        "stop_reason": "规则规划器（未调用模型）",
+        "forced": true,
+        "total_ms": null
+      },
+      "status": 0,
+      "steps_count": 2,
+      "duration_ms": 42,
+      "error_message": null,
+      "answer": "已按任务拆解执行（规划器：本地规则）：\n· X103 新兴—安远：平均 PCI 80.3，最低 66.7，病害 Top3：裂缝类(86)、坑槽(60)、车辙(44)，待处理记录 58 条。\n  薄弱单元：X103-K37+500-K38+000-PV-076 PCI 66.7；X103-K37+000-K37+500-PV-075 PCI 67.3；X103-K44+000-K44+500-PV-089 PCI 67.4\n· 依据 [1] JTG 5210-2018 4.2.1：路面损坏类型分类\n沥青路面损坏分为裂缝类（龟裂、块状裂缝、纵向裂缝、横向裂缝）、变形类（车辙、沉陷）、松散类（坑槽、松散）、其他类（泛油、修补不良）。现场记录应逐处登记桩号、损坏类型、严重程度与数量。\n· 依据 [2] JTG 5142-2019 4.2.1：病害分级处置\n轻微病害以观测和预防性养护为主；中等病害应纳入月度养护计划并及时处治；严重病害应立即设置警示、限制通行并启动应急处置。\n· 依据 [3] JTG 5142-2019 5.1.1：沥青路面裂缝处治\n裂缝宽度小于 3mm 的，宜采用灌缝处理，灌缝后观测 30 天；裂缝宽度大于等于 3mm 的，宜开槽灌缝或贴缝带处理。雨季前应完成裂缝封水，防止雨水下渗造成基层损坏。",
+      "citations": [
+        {
+          "source": "JTG 5210-2018 4.2.1",
+          "doc_code": "JTG 5210-2018",
+          "clause_no": "4.2.1",
+          "score": 0.7816,
+          "chunk_no": "CL-JTG_5210-2018-4.2.1-2018",
+          "quote": "路面损坏类型分类\n沥青路面损坏分为裂缝类（龟裂、块状裂缝、纵向裂缝、横向裂缝）、变形类（车辙、沉陷）、松散类（坑槽、松散）、其他类（泛油、修补不良）。现场记录应逐处登记桩号、损坏类型、严重程度与数量。"
+        },
+        {
+          "source": "JTG 5142-2019 4.2.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "4.2.1",
+          "score": 0.5275,
+          "chunk_no": "CL-JTG_5142-2019-4.2.1-2019",
+          "quote": "病害分级处置\n轻微病害以观测和预防性养护为主；中等病害应纳入月度养护计划并及时处治；严重病害应立即设置警示、限制通行并启动应急处置。"
+        },
+        {
+          "source": "JTG 5142-2019 5.1.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "5.1.1",
+          "score": 0.5274,
+          "chunk_no": "CL-JTG_5142-2019-5.1.1-2019",
+          "quote": "沥青路面裂缝处治\n裂缝宽度小于 3mm 的，宜采用灌缝处理，灌缝后观测 30 天；裂缝宽度大于等于 3mm 的，宜开槽灌缝或贴缝带处理。雨季前应完成裂缝封水，防止雨水下渗造成基层损坏。"
+        }
+      ],
+      "steps": [
+        {
+          "step_index": 1,
+          "tool_name": "query_route_health",
+          "tool_input": {
+            "route_code": "X103"
+          },
+          "status": 0,
+          "latency_ms": 18,
+          "error_message": null,
+          "tool_output_preview": "{\"routes\": [{\"pci_avg\": 80.3, \"pci_min\": 66.7, \"route_code\": \"X103\", \"route_name\": \"新兴—安远\", \"distribution\": {\"中\": 36, \"优\": 13, \"次\": 11, \"良\": 48}, \"top_distress\": [{\"type\": \"裂缝类\", \"count\": 86, \"ratio\": 0.26}, {\"type\": \"坑槽\", \"count\": 60, \"ratio\": 0.181}, {\"type\": \"车辙\", \"count\": 44, \"ratio\": 0.133}], \"weak_elements\": [{\"pci\": 66.7, \"element_id\": \"X103-K37+500-K38+000-PV-076\"}, {\"pci\": 67.3, \"element_id\": \"X103-K37+000-K37+500-PV-075\"}, {\"pci\": 67.4, \"element_id\": \"X103-K44+000-K44+500-PV-089\"}], \"pavement_units\": 108, \"pending_records\": 58}]}"
+        },
+        {
+          "step_index": 2,
+          "tool_name": "search_knowledge",
+          "tool_input": {
+            "query": "X103 裂缝类 养护 处置",
+            "top_k": 5,
+            "distress_type": "裂缝类"
+          },
+          "status": 0,
+          "latency_ms": 19,
+          "error_message": null,
+          "tool_output_preview": "{\"hits\": [{\"score\": 0.7816, \"content\": \"路面损坏类型分类\\n沥青路面损坏分为裂缝类（龟裂、块状裂缝、纵向裂缝、横向裂缝）、变形类（车辙、沉陷）、松散类（坑槽、松散）、其他类（泛油、修补不良）。现场记录应逐处登记桩号、损坏类型、严重程度与数量。\", \"page_no\": null, \"chunk_no\": \"CL-JTG_5210-2018-4.2.1-2018\", \"doc_code\": \"JTG 5210-2018\", \"clause_no\": \"4.2.1\", \"bm25_score\": 1.0, \"source_name\": \"JTG 5210-2018 4.2.1\", \"source_type\": \"clause\", \"vector_score\": 0.3813, \"effective_date\": \"2019-05-01\"}, {\"score\": 0.5275, \"content\": \"病害分级处置\\n轻微病害以观测和预防性养护为主；中等病害应纳入月度养护计划并及时处治；严重病害应立即设置警示、限制通行并启动应急处置。\", \"page_no\": null, \"chunk_no\": \"CL-JTG_5142-2019-4.2.1-2019\", \"doc_code\": \"JTG 5142-2019\", \"clause_no\": \"4.2"
+        }
+      ]
+    }
+  ],
+  "rag_runs": [
+    {
+      "label": "R1-RAG带引用回答",
+      "question": "沥青路面坑槽修补有哪些要求？",
+      "mode": "llm",
+      "refused": false,
+      "citations": [
+        {
+          "index": 1,
+          "chunk_no": "CL-JTG_5142-2019-5.1.2-2019",
+          "source": "JTG 5142-2019 5.1.2",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "5.1.2",
+          "page_no": null,
+          "score": 0.7335,
+          "quote": "坑槽修补\n坑槽深度小于 30mm 的，宜采用冷补料临时修复，48 小时内完成；深度大于等于 30mm 的，应切割成规则形状、清理基层后热拌沥青混合料分层压实，7 日内完成。修补面积应大于病害面积并形成规则边缘。"
+        },
+        {
+          "index": 2,
+          "chunk_no": "CL-JTG_5210-2018-4.2.1-2018",
+          "source": "JTG 5210-2018 4.2.1",
+          "doc_code": "JTG 5210-2018",
+          "clause_no": "4.2.1",
+          "page_no": null,
+          "score": 0.5656,
+          "quote": "路面损坏类型分类\n沥青路面损坏分为裂缝类（龟裂、块状裂缝、纵向裂缝、横向裂缝）、变形类（车辙、沉陷）、松散类（坑槽、松散）、其他类（泛油、修补不良）。现场记录应逐处登记桩号、损坏类型、严重程度与数量。"
+        },
+        {
+          "index": 3,
+          "chunk_no": "CL-JTG_5120-2021-7.1.1-2021",
+          "source": "JTG 5120-2021 7.1.1",
+          "doc_code": "JTG 5120-2021",
+          "clause_no": "7.1.1",
+          "page_no": null,
+          "score": 0.4575,
+          "quote": "桥面铺装养护\n桥面铺装出现裂缝、坑槽时，应及时封水修补，修补材料应与原桥面铺装相容；桥面破损面积超过 10% 的，应进行桥面铺装整体翻修。"
+        },
+        {
+          "index": 4,
+          "chunk_no": "CL-JTG_5142-2019-6.1.1-2019",
+          "source": "JTG 5142-2019 6.1.1",
+          "doc_code": "JTG 5142-2019",
+          "clause_no": "6.1.1",
+          "page_no": null,
+          "score": 0.4159,
+          "quote": "养护作业安全\n沥青路面养护作业应设置作业控制区，摆放警示标志，作业人员穿戴反光服；夜间或恶劣天气不得进行热拌沥青摊铺作业。"
+        }
+      ],
+      "llm_enabled": true,
+      "llm_model": "qwen3:1.7b",
+      "llm_provider": "ollama",
+      "planner_note": "已调用 RAG 模型 qwen3:1.7b（ollama）。",
+      "answer": "根据提供的资料，沥青路面坑槽修补的要求如下：\n\n[1] 坑槽深度小于 30mm 的，宜采用冷补料临时修复，48 小时内完成；深度大于等于 30mm 的，应切割成规则形状、清理基层后热拌沥青混合料分层压实，7 日内完成。修补面积应大于病害面积并形成规则边缘。\n\n现有资料不足以回答。"
+    },
+    {
+      "label": "R2-RAG资料外拒答",
+      "question": "如何办理不动产登记抵押手续？",
+      "mode": "no_evidence",
+      "refused": true,
+      "citations": [],
+      "llm_enabled": true,
+      "llm_model": "qwen3:1.7b",
+      "llm_provider": "ollama",
+      "planner_note": "检索结果未达到相关度或关键词覆盖门槛，未调用生成模型，避免伪造出处。",
+      "answer": "现有资料不足以回答该问题。检索未命中相关片段，请补充资料或换一种表述。"
+    }
+  ]
+}

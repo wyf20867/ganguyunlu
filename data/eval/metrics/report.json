@@ -1,0 +1,35 @@
+{
+  "generated_at": "2026-11-04T16:54:46",
+  "split": "test",
+  "since": null,
+  "note": "单条整理耗时的系统部分；人工核对时间需 4 人计时 200 条，另行统计",
+  "attach_rate": 0.9937,
+  "attach_total": 949,
+  "attach_ok": 943,
+  "loc_accuracy": 1.0,
+  "loc_ok": 943,
+  "field_f1": 1.0,
+  "field_f1_detail": {
+    "stk": 1.0,
+    "distress_type": 1.0,
+    "severity": 1.0
+  },
+  "field_sample": 949,
+  "severity_consistency": 1.0,
+  "severity_sample": 949,
+  "loop_rate": 0.7841,
+  "loop_eligible": 176,
+  "loop_finished": 138,
+  "lead_time_hours": 2.09,
+  "suggestion_total": 80,
+  "suggestion_with_clause": 80,
+  "suggestion_clause_rate": 1.0,
+  "json_valid_rate": 1.0,
+  "online_sample": 30,
+  "p95_seconds": 7.05,
+  "median_seconds": 6.01,
+  "process_seconds": 6.01,
+  "engines": {
+    "llm": 30
+  }
+}

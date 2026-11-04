@@ -1,0 +1,72 @@
+[
+  {
+    "id": "Q01",
+    "type": "direct",
+    "question": "裂缝宽度3mm怎么处理",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.1", "source": "沥青路面裂缝处治"},
+    "human_judgement": "正确：引用 JTG 5142-2019 5.1.1，建议与原文一致"
+  },
+  {
+    "id": "Q02",
+    "type": "direct",
+    "question": "坑槽深度30mm怎么修补",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.2", "source": "坑槽修补"},
+    "human_judgement": "正确：引用 JTG 5142-2019 5.1.2，处置步骤可核对"
+  },
+  {
+    "id": "Q03",
+    "type": "direct",
+    "question": "车辙深度15mm怎么处置",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.2.1", "source": "车辙处治"},
+    "human_judgement": "正确：引用 JTG 5142-2019 5.2.1"
+  },
+  {
+    "id": "Q04",
+    "type": "direct",
+    "question": "路面泛油如何处理",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.3.1", "source": "泛油处治"},
+    "human_judgement": "正确：引用 JTG 5142-2019 5.3.1"
+  },
+  {
+    "id": "Q05",
+    "type": "direct",
+    "question": "路基沉陷怎么处理",
+    "expected": {"doc_code": "JTG 5150-2020", "clause_no": "6.1.1", "source": "路基沉陷处治"},
+    "human_judgement": "正确：引用 JTG 5150-2020 6.1.1"
+  },
+  {
+    "id": "Q06",
+    "type": "direct",
+    "question": "伸缩缝养护有什么要求",
+    "expected": {"doc_code": "JTG 5120-2021", "clause_no": "7.2.1", "source": "伸缩缝养护"},
+    "human_judgement": "正确：引用 JTG 5120-2021 7.2.1"
+  },
+  {
+    "id": "Q07",
+    "type": "paraphrase",
+    "question": "沥青路面开裂了，灌缝有什么要求？",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.1", "source": "沥青路面裂缝处治（同义改写：开裂/灌缝）"},
+    "human_judgement": "正确：同义改写后仍召回 5.1.1"
+  },
+  {
+    "id": "Q08",
+    "type": "paraphrase",
+    "question": "路面出现坑洞，挖补时要注意什么？",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.2", "source": "坑槽修补（同义改写：坑洞/挖补）"},
+    "human_judgement": "正确：经同义词扩展后召回 5.1.2，引用与原文一致"
+  },
+  {
+    "id": "Q09",
+    "type": "out_of_scope",
+    "question": "如何办理不动产登记抵押手续？",
+    "expected": null,
+    "human_judgement": "正确处理：明确资料不足，未伪造引用"
+  },
+  {
+    "id": "Q10",
+    "type": "out_of_scope",
+    "question": "桥梁抗震设计有哪些要求？",
+    "expected": null,
+    "human_judgement": "正确处理：抗震设计不在资料范围，拒答且无引用"
+  }
+]

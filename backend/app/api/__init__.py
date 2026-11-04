@@ -1,0 +1,31 @@
+from fastapi import APIRouter
+
+from app.api import (
+    agent_api,
+    analytics,
+    auth,
+    dashboard,
+    exports,
+    inspections,
+    knowledge_api,
+    plans_api,
+    roads,
+    system,
+    work_orders,
+)
+
+api_router = APIRouter()
+for module in (
+    auth,
+    inspections,
+    roads,
+    analytics,
+    knowledge_api,
+    plans_api,
+    work_orders,
+    dashboard,
+    exports,
+    system,
+    agent_api,
+):
+    api_router.include_router(module.router)
