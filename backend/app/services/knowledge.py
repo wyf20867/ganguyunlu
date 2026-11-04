@@ -503,6 +503,8 @@ def answer_question(db: Session, question: str, top_k: int = 5) -> dict:
             "page_no": hit["page_no"],
             "score": hit["score"],
             "quote": hit["content"][:160],
+            # 全文供前端「展开原文」核对，避免只看到截断片段
+            "content": hit["content"],
         }
         for index, hit in enumerate(good_hits, start=1)
     ]

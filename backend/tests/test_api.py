@@ -143,6 +143,8 @@ def test_rag_answer_with_citations(client, tech_headers):
     ).json()["data"]
     assert data["refused"] is False
     assert data["citations"], "有依据的问题应返回引用"
+    assert data["citations"][0]["content"], "引用应带全文，供前端展开核对"
+    assert len(data["citations"][0]["content"]) >= len(data["citations"][0]["quote"])
 
 
 def test_rag_refuses_out_of_scope(client, tech_headers):

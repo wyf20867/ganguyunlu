@@ -128,6 +128,16 @@
                   <el-tag size="small" effect="plain">{{ cite.score }}</el-tag>
                 </div>
                 <div class="hit-content">{{ cite.quote || cite.content }}</div>
+                <el-button
+                  v-if="cite.content && cite.quote && cite.content.length > cite.quote.length"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="toggleCite(idx)"
+                >
+                  {{ expandedCites[idx] ? '收起原文' : '展开原文' }}
+                </el-button>
+                <div v-if="expandedCites[idx]" class="cite-full">{{ cite.content }}</div>
               </div>
             </template>
           </div>
@@ -332,6 +342,11 @@ const searchResult = ref(null)
 const askForm = reactive({ question: '沥青路面坑槽修补有哪些要求？' })
 const asking = ref(false)
 const askResult = ref(null)
+const expandedCites = ref({})
+
+function toggleCite(index) {
+  expandedCites.value = { ...expandedCites.value, [index]: !expandedCites.value[index] }
+}
 
 const files = ref([])
 const fileTotal = ref(0)
@@ -400,6 +415,7 @@ async function doSearch() {
 async function doAsk() {
   if (!askForm.question.trim()) return ElMessage.warning('请输入问题')
   asking.value = true
+  expandedCites.value = {}
   try {
     askResult.value = await knowledgeApi.ask({ question: askForm.question.trim(), top_k: 5 })
   } finally {
@@ -536,6 +552,7 @@ onMounted(async () => {
 .score-box { text-align: right; }
 .score-sub { font-size: 11px; margin-top: 4px; }
 .hit-content { font-size: 13px; line-height: 1.75; color: #334155; white-space: pre-wrap; }
+.cite-full { margin-top: 8px; padding: 10px 12px; background: #f8fafc; border-left: 3px solid var(--brand); border-radius: 6px; font-size: 13px; line-height: 1.8; color: #334155; white-space: pre-wrap; }
 .ask-wrap { max-width: 960px; }
 .answer-card { margin-top: 16px; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 12px; padding: 16px 18px; }
 .answer-card.refused { border-color: #fde68a; background: #fffbeb; }

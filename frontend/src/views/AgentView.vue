@@ -105,6 +105,16 @@
                 <el-tag size="small" effect="plain">{{ cite.score }}</el-tag>
               </div>
               <div class="muted">{{ cite.quote }}</div>
+              <el-button
+                v-if="cite.content && cite.quote && cite.content.length > cite.quote.length"
+                link
+                type="primary"
+                size="small"
+                @click="toggleCite(idx)"
+              >
+                {{ expandedCites[idx] ? '收起原文' : '展开原文' }}
+              </el-button>
+              <div v-if="expandedCites[idx]" class="cite-full">{{ cite.content }}</div>
             </div>
           </template>
 
@@ -191,7 +201,12 @@ const samples = [
 const running = ref(false)
 const checking = ref(false)
 const result = ref(null)
+const expandedCites = ref({})
 const health = ref(null)
+
+function toggleCite(index) {
+  expandedCites.value = { ...expandedCites.value, [index]: !expandedCites.value[index] }
+}
 
 const runs = ref([])
 const total = ref(0)
@@ -229,13 +244,20 @@ function pretty(value) {
 async function run() {
   if (!form.query.trim()) return ElMessage.warning('请输入任务描述')
   running.value = true
+  expandedCites.value = {}
   try {
     result.value = await agentApi.run({
       query: form.query.trim(),
       max_steps: form.max_steps,
       force_local: form.force_local
     })
-    ElMessage.success(`执行完成：${result.value.steps_count} 步，耗时 ${result.value.duration_ms} ms`)
+    if (result.value.status === 0) {
+      ElMessage.success(`执行完成：${result.value.steps_count} 步，耗时 ${result.value.duration_ms} ms`)
+    } else {
+      ElMessage.warning(
+        `执行结束（${statusLabel(result.value.status)}）：${result.value.error_message || result.value.stop_reason || '未按计划完成'}`
+      )
+    }
     await loadHistory()
   } finally {
     running.value = false
@@ -285,6 +307,7 @@ onMounted(async () => {
 .run-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .answer-text { white-space: pre-wrap; font-size: 13px; line-height: 1.8; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .citation-title { margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: #64748b; border-left: 3px solid var(--brand); padding-left: 8px; }
+.cite-full { margin-top: 6px; padding: 10px 12px; background: #f8fafc; border-left: 3px solid var(--brand); border-radius: 6px; font-size: 13px; line-height: 1.8; color: #334155; white-space: pre-wrap; }
 .citation { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
 .cite-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 12px; }
 .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }

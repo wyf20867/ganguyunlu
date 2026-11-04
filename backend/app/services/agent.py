@@ -677,6 +677,7 @@ def _collect_citations(steps: list[dict]) -> list[dict]:
                     "score": hit["score"],
                     "chunk_no": hit["chunk_no"],
                     "quote": hit["content"][:120],
+                    "content": hit["content"],
                 }
             )
     return citations
