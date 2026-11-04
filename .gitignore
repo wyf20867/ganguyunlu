@@ -25,3 +25,6 @@ data/tmp/
 .idea/
 .screenshots/
 .workbuddy/
+
+# 运行时上传的资料（由 init_db / 页面上传生成）
+data/knowledge/uploads/
