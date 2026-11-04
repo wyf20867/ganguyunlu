@@ -922,6 +922,12 @@ def _run_llm_loop(
         else:
             citations = _collect_citations(steps)
             status = _status_from_steps(steps)
+        # 因步数上限 / 总预算中止时任务并未按计划完成，不能标成功（A-05/A-06）
+        limited = stop_reason.startswith("已达到最大步数") or "预算" in stop_reason
+        if limited:
+            status = 2 if status == 0 else status
+            if not error_message:
+                error_message = f"{stop_reason}，任务未按计划完成，回答仅基于已完成步骤"
         if status != 0 and not error_message:
             error_message = "部分工具失败或被拒绝（模型已收到错误反馈并据此作答）"
 

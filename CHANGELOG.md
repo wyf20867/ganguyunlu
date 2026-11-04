@@ -18,6 +18,7 @@
 - **权限**：`/agent/runs`、`/agent/runs/{run_no}` 不再对任意登录用户返回全部运行记录；非管理员仅本人，越权返回 403/4030。
 - **幂等**：`store_idempotent` 统一 JSON 安全化，修复响应体含 `datetime` 时写 `t_idempotency` 失败（巡查/Agent 重复提交会 500 或产生两条记录）；巡查创建接入幂等键。
 - **RAG 回答自相矛盾**：收紧提示词并新增 `_strip_contradictory_refusal()`，删除「已引用条文却声明资料不足」的整句。
+- **达到步数上限仍标成功**：`max_steps` 或总预算用尽时，响应状态由 `0`（成功）改为 `2`（部分成功），并写入 `error_message`「任务未按计划完成，回答仅基于已完成步骤」（A-05/A-06）。
 - 抽取接口越界数量（`width_mm=7500`）与 `quantity=null` 导致 500 → `clean_quantity()` 收敛 + `_build_extract_data()` 兜底。
 - 非法 `date_from/date_to`、非法月份 `2026-13` 由 500 改为 400。
 - `attach_status=attached` 过滤被静默忽略。

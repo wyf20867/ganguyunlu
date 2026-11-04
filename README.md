@@ -234,7 +234,7 @@ npm run dev
 > - 权限：`/agent/runs` 与 `/agent/runs/{run_no}` 此前对所有登录用户可见，现非管理员仅本人（`scope=self`），越权 403/4030；运行记录出口递归脱敏 `sk-*`/`api_key=`/`Bearer *`。
 > - 幂等：`audit.store_idempotent` 统一 `json.dumps(default=str)`，修复响应含 `datetime` 时写 `t_idempotency` 失败；巡查创建接入幂等键。此前前端每次写都带 `Idempotency-Key`，Agent 运行会因此 500、巡查重复提交会建两条记录。
 > - RAG：新增资料版本更新 `PUT /knowledge/files/{file_no}`（删旧分块 + 重建），检索支持 `bm25_weight` 并回显 `weights`/`query_expansion`；收紧提示词并新增 `_strip_contradictory_refusal()`，消除「已引用条文又声明资料不足」。
-> - Agent：新增 `t_agent_run.stop_reason` 并写入正常结束/达到最大步数/预算用尽/模型失败；页面历史记录展示结束原因。旧库由 `init_db.py` 自动补列。
+> - Agent：新增 `t_agent_run.stop_reason` 并写入正常结束/达到最大步数/预算用尽/模型失败；页面历史记录展示结束原因。达到步数/预算上限时状态由「成功」改为「部分成功」，不再虚报完成。旧库由 `init_db.py` 自动补列。
 > - 部署：`scripts/start_mysql.ps1` 改 WMI 拉起（不再被会话回收）+ 端口轮询 + 失败打印日志，且只监听 `127.0.0.1`。
 > - 文档：新增 [`docs/验收记录_四阶段.md`](docs/验收记录_四阶段.md)、`CHANGELOG.md`、`VERSION`。
 
