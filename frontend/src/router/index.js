@@ -18,49 +18,67 @@ const routes = [
         path: 'dashboard',
         name: 'dashboard',
         component: () => import('../views/DashboardView.vue'),
-        meta: { title: '运营看板', icon: 'Odometer', roles: ['admin', 'technician', 'approver', 'viewer'] }
-      },
-      {
-        path: 'workbench',
-        name: 'workbench',
-        component: () => import('../views/WorkbenchView.vue'),
-        meta: { title: '巡查工作台', icon: 'EditPen', roles: ['admin', 'technician', 'approver'] }
-      },
-      {
-        path: 'analysis',
-        name: 'analysis',
-        component: () => import('../views/AnalysisView.vue'),
-        meta: { title: '路段分析', icon: 'TrendCharts', roles: ['admin', 'technician', 'approver', 'viewer'] }
-      },
-      {
-        path: 'plans',
-        name: 'plans',
-        component: () => import('../views/PlansView.vue'),
-        meta: { title: '审核发布', icon: 'Checked', roles: ['admin', 'technician', 'approver'] }
-      },
-      {
-        path: 'orders',
-        name: 'orders',
-        component: () => import('../views/OrdersView.vue'),
-        meta: { title: '工单中心', icon: 'Tickets', roles: ['admin', 'technician', 'approver', 'viewer'] }
-      },
-      {
-        path: 'knowledge',
-        name: 'knowledge',
-        component: () => import('../views/KnowledgeView.vue'),
-        meta: { title: '知识库 / RAG', icon: 'FolderOpened', roles: ['admin', 'technician', 'approver', 'viewer'] }
+        meta: { title: '首页', group: '工作台', icon: 'Odometer', roles: ['admin', 'technician', 'approver', 'viewer'] }
       },
       {
         path: 'agent',
         name: 'agent',
         component: () => import('../views/AgentView.vue'),
-        meta: { title: '智能助手 / Agent', icon: 'MagicStick', roles: ['admin', 'technician', 'approver', 'viewer'] }
+        meta: { title: '智能问答', group: '工作台', icon: 'ChatDotRound', roles: ['admin', 'technician', 'approver', 'viewer'] }
+      },
+      {
+        path: 'evaluation',
+        name: 'evaluation',
+        component: () => import('../views/EvaluationView.vue'),
+        meta: { title: '问答评估', group: '智能体平台', icon: 'DataAnalysis', roles: ['admin', 'technician', 'approver', 'viewer'] }
+      },
+      {
+        path: 'models',
+        name: 'models',
+        component: () => import('../views/ModelServiceView.vue'),
+        meta: { title: '模型服务管理', group: '智能体平台', icon: 'Cpu', roles: ['admin', 'technician', 'approver', 'viewer'] }
+      },
+      {
+        path: 'orchestration',
+        name: 'orchestration',
+        component: () => import('../views/OrchestrationView.vue'),
+        meta: { title: '智能体编排', group: '智能体平台', icon: 'Share', roles: ['admin', 'technician', 'approver', 'viewer'] }
+      },
+      {
+        path: 'knowledge',
+        name: 'knowledge',
+        component: () => import('../views/KnowledgeView.vue'),
+        meta: { title: '文档列表', group: '知识库管理', icon: 'Document', roles: ['admin', 'technician', 'approver', 'viewer'] }
+      },
+      {
+        path: 'workbench',
+        name: 'workbench',
+        component: () => import('../views/WorkbenchView.vue'),
+        meta: { title: '巡查工作台', group: '业务管理', icon: 'EditPen', roles: ['admin', 'technician', 'approver'] }
+      },
+      {
+        path: 'analysis',
+        name: 'analysis',
+        component: () => import('../views/AnalysisView.vue'),
+        meta: { title: '路段分析', group: '业务管理', icon: 'TrendCharts', roles: ['admin', 'technician', 'approver', 'viewer'] }
+      },
+      {
+        path: 'plans',
+        name: 'plans',
+        component: () => import('../views/PlansView.vue'),
+        meta: { title: '审核发布', group: '业务管理', icon: 'Checked', roles: ['admin', 'technician', 'approver'] }
+      },
+      {
+        path: 'orders',
+        name: 'orders',
+        component: () => import('../views/OrdersView.vue'),
+        meta: { title: '工单中心', group: '业务管理', icon: 'Tickets', roles: ['admin', 'technician', 'approver', 'viewer'] }
       },
       {
         path: 'system',
         name: 'system',
         component: () => import('../views/SystemView.vue'),
-        meta: { title: '系统管理', icon: 'Setting', roles: ['admin'] }
+        meta: { title: '用户与矿区', group: '系统管理', icon: 'User', roles: ['admin'] }
       }
     ]
   },

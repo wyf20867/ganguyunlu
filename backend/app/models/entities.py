@@ -3,7 +3,8 @@
 10 张业务表（t_user/t_route/t_route_element/t_inspection_record/t_inspection_item/
 t_maintenance_plan/t_work_order/t_knowledge_doc/t_review_log/t_operation_log）
 + 5 张支撑表（文档知识库 RAG 与 Agent 验收所需：t_knowledge_file/t_knowledge_chunk/
-t_agent_run/t_agent_step/t_idempotency）。
+t_agent_run/t_agent_step/t_idempotency）
++ 4 张智能体平台支撑表（t_model_provider/t_orchestration_config/t_eval_case/t_eval_run）。
 """
 from __future__ import annotations
 
@@ -288,6 +289,8 @@ class AgentRun(Base):
     error_message: Mapped[str | None] = mapped_column(String(255))
     # 终止原因：正常结束 / 已达到最大步数 / 预算用尽 / 模型失败，便于运行记录自解释
     stop_reason: Mapped[str | None] = mapped_column(String(120))
+    # 会话分组：同一次连续对话的多次运行共享一个 session_no（旧记录为空，按单轮会话展示）
+    session_no: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, server_default=func.now())
 
 
@@ -314,4 +317,80 @@ class IdempotencyKey(Base):
     scope: Mapped[str] = mapped_column(String(50), nullable=False)
     response: Mapped[dict] = mapped_column(JSON, nullable=False)
     status_code: Mapped[int] = mapped_column(Integer, nullable=False, default=200)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, server_default=func.now())
+
+
+# ---------------- 智能体平台支撑表（问答评估 / 模型服务管理 / 智能体编排） ----------------
+
+
+class ModelProvider(Base):
+    """模型服务商：模型服务管理页维护；密钥混淆存储，接口不回显原文。"""
+
+    __tablename__ = "t_model_provider"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(50), nullable=False)
+    vendor: Mapped[str] = mapped_column(String(20), nullable=False, default="custom")  # deepseek/dashscope/custom
+    model: Mapped[str] = mapped_column(String(60), nullable=False)
+    base_url: Mapped[str] = mapped_column(String(200), nullable=False)
+    api_key: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    is_default: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    enabled: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    remark: Mapped[str | None] = mapped_column(String(200))
+    is_deleted: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class OrchestrationConfig(Base):
+    """智能体编排配置：单行表，问答链路实时读取。"""
+
+    __tablename__ = "t_orchestration_config"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    agent_name: Mapped[str] = mapped_column(String(50), nullable=False, default="甘谷云路学习助手")
+    system_prompt: Mapped[str | None] = mapped_column(Text)
+    temperature: Mapped[float] = mapped_column(Numeric(3, 2), nullable=False, default=0.30)
+    retrieval_enabled: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    top_k: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class EvalCase(Base):
+    """RAG 评估用例：固定问题 + 预期依据关键词 + 最低来源要求。"""
+
+    __tablename__ = "t_eval_case"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    case_no: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    expect_keywords: Mapped[str | None] = mapped_column(String(200))  # 顿号/逗号分隔，空 = 只要求有召回
+    min_sources: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    enabled: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    remark: Mapped[str | None] = mapped_column(String(200))
+    is_deleted: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class EvalRun(Base):
+    """RAG 评估运行记录：逐用例结果存 detail JSON。"""
+
+    __tablename__ = "t_eval_run"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    run_no: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    run_name: Mapped[str | None] = mapped_column(String(100))
+    k: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    with_answer: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    mode: Mapped[str | None] = mapped_column(String(10), default="hybrid")  # hybrid / vector / keyword
+    review: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)  # 0 未评 1 认可 2 需改进
+    total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    passed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    grounded_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=9)  # 0 成功 1 失败 9 运行中
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[list | None] = mapped_column(JSON)
+    actor_id: Mapped[int | None] = mapped_column(ID)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, server_default=func.now())

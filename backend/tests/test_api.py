@@ -1,10 +1,10 @@
 r"""核心接口自动化测试（pytest + FastAPI TestClient）。
 
-运行：
-    cd server
-    ..\.venv\Scripts\python.exe -m pytest tests -q
+运行（项目根目录）：
+    uv run pytest
 
-前置条件：MySQL（项目自建 3307）已启动并完成 init_db/seed，后端环境变量可用。
+前置条件：已执行 `uv run python scripts/init_db.py` 与 `uv run python scripts/seed_demo.py`，
+数据落在 SQLite 单文件 data/gangu_road.db；无需启动任何数据库服务。
 测试以只读校验为主；唯一写操作为“空回执完工”，服务端应在落库前以 4001 拒绝，不会改变数据。
 """
 from __future__ import annotations
@@ -207,7 +207,10 @@ def test_agent_tools_catalog(client, viewer_headers):
     names = {tool["name"] for tool in data["tools"]}
     assert {"search_knowledge", "query_route_health", "calculate_metrics"} <= names
     assert data["max_steps"] <= 5
-    assert data["llm_model"] == "qwen-plus"
+    # 模型可能来自「模型服务管理」默认服务商，也可能来自 .env 主链路：
+    # 断言与实际解析结果一致，不写死模型名（否则用户改默认服务商就会挂）。
+    assert data["llm_model"]
+    assert data["llm_source"] in {"database", "env"}
     assert data["llm_provider"] == "openai_compatible"
     assert data["fallback_llm"]["enabled"] is True
     assert data["fallback_llm"]["provider"] == "ollama"
@@ -274,7 +277,15 @@ def _fake_tool_call(name: str, arguments: dict, call_id: str = "call_1") -> dict
 def _enable_fake_llm(monkeypatch, fake_chat):
     """把 llm 模块替换为可控假实现，验证通道机制而不依赖真实模型是否就绪。"""
     from app.services import agent as agent_service
+    from app.services import platform as platform_service
 
+    # 与库内「模型服务管理」配置解耦：强制走环境变量链路（qwen-plus / ollama），
+    # 否则用户在页面配置默认服务商后，这些断言写死的模型名会失效。
+    monkeypatch.setattr(
+        platform_service,
+        "resolve_llm",
+        lambda db, kind: agent_service.settings.agent_llm if kind == "agent" else agent_service.settings.rag_llm,
+    )
     monkeypatch.setattr(agent_service.llm, "available", lambda cfg: True)
     monkeypatch.setattr(agent_service.llm, "provider", lambda cfg: "fake")
     monkeypatch.setattr(agent_service.llm, "chat", fake_chat)
@@ -297,9 +308,11 @@ def test_agent_model_health_reports_status(client, tech_headers):
         "empty_reply",
     }
     assert data["message"]
-    assert data["primary"]["model"] == "qwen-plus"
+    # 自检主模型与实际运行同源：默认服务商优先，未配置时回落 .env，故不写死 qwen-plus
+    assert data["primary"]["model"]
+    assert data["source"] in {"database", "env"}
     assert data["fallback"]["model"] == "qwen3:1.7b"
-    assert data["active"] in {"llm:qwen-plus", "llm:qwen3:1.7b", "local"}
+    assert data["active"] in {f"llm:{data['primary']['model']}", f"llm:{data['fallback']['model']}", "local"}
 
 
 def test_agent_llm_function_calling_loop(client, tech_headers, monkeypatch):
@@ -389,8 +402,16 @@ def test_agent_missing_key_degrades_without_error(client, tech_headers, monkeypa
     """模拟 qwen-plus key 缺失：不抛错，明确提示并降级到 Ollama/规则。"""
     from app.services import agent as agent_service
 
+    from app.services import platform as platform_service
+
     monkeypatch.setattr(agent_service.settings, "agent_llm_api_key", "")
     monkeypatch.setattr(agent_service.settings, "agent_llm_base_url", settings_dashscope())
+    # 与库内「模型服务管理」默认服务商解耦，强制走本用例模拟的 qwen-plus 缺 key 场景
+    monkeypatch.setattr(
+        platform_service,
+        "resolve_llm",
+        lambda db, kind: agent_service.settings.agent_llm if kind == "agent" else agent_service.settings.rag_llm,
+    )
     monkeypatch.setattr(agent_service.llm, "available", lambda cfg: True)
     state = {"calls": 0}
 
@@ -450,13 +471,13 @@ def _real_model_ready(client, headers, deep: bool = True) -> dict:
 def test_agent_real_qwen_plus_health(client, tech_headers):
     health = _real_model_ready(client, tech_headers)
     if health["primary"]["status"] != "ok":
-        pytest.skip(f"qwen-plus 不可用（{health['primary']['status']}）：{health['primary']['message']}")
+        pytest.skip(f"{health['primary']['model']} 不可用（{health['primary']['status']}）：{health['primary']['message']}")
 
 
 def test_agent_real_qwen_plus_plans_tools(client, tech_headers):
     health = _real_model_ready(client, tech_headers, deep=False)
     if health["primary"]["status"] != "ok":
-        pytest.skip(f"qwen-plus 不可用（{health['primary']['status']}）：{health['primary']['message']}")
+        pytest.skip(f"{health['primary']['model']} 不可用（{health['primary']['status']}）：{health['primary']['message']}")
     data = client.post(
         f"{API}/agent/run",
         json={"query": "X103 的路况怎么样？请给出病害处置依据", "max_steps": 5},

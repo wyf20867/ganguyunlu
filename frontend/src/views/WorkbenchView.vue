@@ -27,33 +27,33 @@
           <el-tag v-if="pendingAttachCount" type="warning" effect="plain" size="small">待挂接队列 {{ pendingAttachCount }}</el-tag>
         </div>
 
-        <el-table :data="records" size="small" height="calc(100vh - 300px)" highlight-current-row @row-click="loadDetail">
-          <el-table-column prop="record_id" label="记录号" width="156" show-overflow-tooltip>
+        <el-table :data="records" size="small" class="record-table" highlight-current-row @row-click="loadDetail">
+          <el-table-column prop="record_id" label="记录号" width="86" show-overflow-tooltip>
             <template #default="{ row }">
-              <span class="mono">{{ row.record_id }}</span>
+              <span class="mono short-id" :title="row.record_id">{{ shortId(row.record_id) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="route_code" label="路线" width="66" />
-          <el-table-column prop="stk_raw" label="桩号" width="92">
+          <el-table-column prop="route_code" label="路线" width="56" />
+          <el-table-column prop="stk_raw" label="桩号" width="72">
             <template #default="{ row }">{{ row.stk_raw || '—' }}</template>
           </el-table-column>
-          <el-table-column label="置信度" width="86">
+          <el-table-column label="置信度" width="60">
             <template #default="{ row }">
               <span v-if="row.confidence != null" :class="row.confidence < 0.75 ? 'low-conf' : 'ok-conf'">{{ row.confidence }}</span>
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="84">
+          <el-table-column label="状态" width="72">
             <template #default="{ row }"><StatusTag :value="row.status" kind="record" /></template>
           </el-table-column>
-          <el-table-column label="人工" width="60" align="center">
+          <el-table-column label="人工" width="46" align="center">
             <template #default="{ row }">
               <el-icon v-if="row.need_manual" color="#d97706"><WarningFilled /></el-icon>
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
-          <el-table-column prop="inspect_time" label="巡查时间" min-width="132">
-            <template #default="{ row }">{{ (row.inspect_time || '').replace('T', ' ').slice(0, 16) }}</template>
+          <el-table-column prop="inspect_time" label="巡查时间" min-width="88">
+            <template #default="{ row }">{{ (row.inspect_time || '').replace('T', ' ').slice(5, 16) }}</template>
           </el-table-column>
         </el-table>
         <div class="pager">
@@ -304,7 +304,7 @@ const routes = ref([])
 const records = ref([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = 12
+const pageSize = 20
 const filters = reactive({ status: '', route_code: '', need_manual: '', keyword: '' })
 const pendingAttachCount = ref(0)
 const loading = ref(false)
@@ -336,6 +336,12 @@ function emptyForm() {
 
 function fmt(value) {
   return (value || '').replace('T', ' ').slice(0, 19)
+}
+
+function shortId(value) {
+  const text = String(value || '')
+  const parts = text.split('-')
+  return parts.length >= 4 ? parts.slice(-2).join('-') : text
 }
 
 function methodLabel(method) {
@@ -561,10 +567,13 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.workbench { display: grid; grid-template-columns: minmax(0, 1fr) 540px; gap: 16px; align-items: start; }
-.panel-left { padding: 16px; }
-.panel-right { padding: 18px; position: sticky; top: 0; max-height: calc(100vh - 88px); overflow-y: auto; }
-.pager { display: flex; justify-content: flex-end; padding-top: 12px; }
+.page { padding-bottom: 20px; }
+.workbench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 38%); gap: 14px; align-items: stretch; }
+.panel-left { min-width: 0; padding: 14px; display: flex; flex-direction: column; }
+.panel-left .toolbar { margin-bottom: 12px; }
+.panel-right { min-width: 0; min-height: 0; padding: 16px; overflow-y: auto; }
+.pager { display: flex; justify-content: flex-end; padding-top: 10px; margin-top: auto; }
+.short-id { letter-spacing: -0.2px; }
 .detail-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .detail-id { font-size: 16px; font-weight: 700; color: #0f2744; }
 .detail-meta { color: #8a99ad; font-size: 12px; margin-top: 4px; }
@@ -596,7 +605,11 @@ onMounted(async () => {
 .ok-conf { color: #16a34a; font-weight: 600; }
 .empty-state { text-align: center; padding: 100px 20px; color: #94a3b8; }
 .empty-state p { margin: 10px 0 4px; color: #475467; font-size: 14px; }
-@media (max-width: 1400px) {
-  .workbench { grid-template-columns: minmax(0, 1fr) 460px; }
+@media (max-width: 1280px) {
+  .workbench { grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); }
+}
+@media (max-width: 1024px) {
+  .workbench { grid-template-columns: minmax(0, 1fr); }
+  .panel-right { max-height: 560px; }
 }
 </style>

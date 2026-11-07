@@ -9,6 +9,7 @@ from app.api import (
     inspections,
     knowledge_api,
     plans_api,
+    platform_api,
     roads,
     system,
     work_orders,
@@ -27,5 +28,6 @@ for module in (
     exports,
     system,
     agent_api,
+    platform_api,
 ):
     api_router.include_router(module.router)

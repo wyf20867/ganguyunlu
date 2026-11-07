@@ -68,7 +68,7 @@
       </div>
     </div>
 
-    <div class="card card-pad" style="margin-top: 16px">
+    <div class="card card-pad unit-card">
       <div class="toolbar">
         <el-select v-model="filterType" size="small" placeholder="构件类型" clearable style="width: 140px">
           <el-option label="路段单元" value="PAVEMENT" />
@@ -82,24 +82,24 @@
         <el-input v-model="keyword" size="small" clearable placeholder="element_id / 桩号" style="width: 220px" />
         <span class="muted">共 {{ filteredElements.length }} 个单元</span>
       </div>
-      <el-table :data="filteredElements" size="small" height="380" @row-click="openElement">
-        <el-table-column prop="element_id" label="模型节点编码" min-width="250" show-overflow-tooltip>
+      <el-table :data="filteredElements" size="small" height="340" class="unit-table" @row-click="openElement">
+        <el-table-column prop="element_id" label="模型节点编码" min-width="200" show-overflow-tooltip>
           <template #default="{ row }"><span class="mono">{{ row.element_id }}</span></template>
         </el-table-column>
-        <el-table-column prop="route_code" label="路线" width="76" />
-        <el-table-column prop="stk_range" label="桩号区间" width="150" />
-        <el-table-column label="构件类型" width="100">
+        <el-table-column prop="route_code" label="路线" width="68" />
+        <el-table-column prop="stk_range" label="桩号区间" min-width="128" show-overflow-tooltip />
+        <el-table-column label="构件类型" min-width="84">
           <template #default="{ row }">{{ typeLabel(row.component_type) }}</template>
         </el-table-column>
-        <el-table-column label="PCI" width="90" sortable :sort-method="(a, b) => a.pci - b.pci">
+        <el-table-column label="PCI" width="72" sortable :sort-method="(a, b) => a.pci - b.pci">
           <template #default="{ row }">
             <b :style="{ color: levelColor[row.pci_level] }">{{ row.pci }}</b>
           </template>
         </el-table-column>
-        <el-table-column label="等级" width="80">
+        <el-table-column label="等级" width="64">
           <template #default="{ row }"><el-tag size="small" :color="levelColor[row.pci_level]" effect="dark">{{ row.pci_level }}</el-tag></template>
         </el-table-column>
-        <el-table-column label="操作" width="100">
+        <el-table-column label="操作" min-width="84">
           <template #default="{ row }">
             <el-button link type="primary" @click.stop="openElement(row)">查看历史</el-button>
           </template>
@@ -279,4 +279,11 @@ onMounted(async () => {
 .drawer-metrics span { color: #8a99ad; font-size: 11px; }
 .drawer-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 20px 0 10px; border-left: 3px solid #1677ff; padding-left: 8px; }
 .geo { background: #0f2744; color: #a7d3f5; border-radius: 8px; padding: 10px 12px; line-height: 1.8; word-break: break-all; }
+/* 底部单元表格：收紧卡片内边距、工具栏间距与行高 */
+.unit-card { margin-top: 12px; padding: 12px 14px; }
+.unit-card .toolbar { margin-bottom: 8px; gap: 8px; }
+.unit-card :deep(.el-table__header th.el-table__cell),
+.unit-card :deep(.el-table__body td.el-table__cell) { padding: 2px 0; }
+.unit-card :deep(.el-table .cell) { padding-left: 6px; padding-right: 6px; line-height: 20px; }
+.unit-card :deep(.el-tag--small) { height: 20px; padding: 0 5px; }
 </style>

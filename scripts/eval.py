@@ -1,9 +1,9 @@
 """设计文档第七章 11 项指标的复算脚本（【实测】数据来源）。
 
 用法（在项目根目录）：
-    .venv\\Scripts\\python.exe scripts\\eval.py --split test --metrics all
-    .venv\\Scripts\\python.exe scripts\\eval.py --metrics loop --since 2026-01-01
-    .venv\\Scripts\\python.exe scripts\\eval.py --metrics online --n 100
+    uv run python scripts/eval.py --split test --metrics all
+    uv run python scripts/eval.py --metrics loop --since 2026-01-01
+    uv run python scripts/eval.py --metrics online --n 100
 
 指标分三组：
 - loop   流程指标：闭环率、贯通时延（由时间戳重算，接受 --since 窗口）
@@ -13,7 +13,7 @@
 
 需人工/不适用项在报告中明确标注：建议可用率（人工 1/3/5 评分）、
 单条整理耗时人工部分（4 人计时）、每千条成本（GPU 机时×单价）。
-结果写入 data/eval/report.json 与 report_<日期>.md。
+结果写入 data/eval/metrics/report.json 与 report_<日期>.md。
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ from app.models.entities import (  # noqa: E402
 )
 from app.services.extractor import _distress_type, _parse_stk, _severity  # noqa: E402
 
-OUT_DIR = ROOT / "data" / "eval"
+OUT_DIR = ROOT / "data" / "eval" / "metrics"
 DEMO_RECORDS = {"XJ-2026-0412-007", "XJ-2026-0412-011"}
 
 # 设计文档 7.1 的目标值与达标线
@@ -204,25 +204,28 @@ def _online_metrics(base: str, token: str, n: int) -> dict:
         valid = 0
         engines: dict[str, int] = {}
         for record_id in rows:
-            resp = client.post(
+            http_resp = client.post(
                 f"/api/v1/inspections/{record_id}/extract",
                 headers={"Authorization": f"Bearer {token}"},
-            ).json()
+            )
+            resp = http_resp.json()
             data = resp.get("data") or {}
             engine = str(data.get("engine") or resp.get("message") or "unknown")
             engines[engine] = engines.get(engine, 0) + 1
-            latencies.append(resp.elapsed.total_seconds() if hasattr(resp, "elapsed") else 0.0)
+            latencies.append(http_resp.elapsed.total_seconds())
             if resp.get("code") == 0 and data.get("fields"):
                 valid += 1
         _ = records
     total = len(rows) or 1
     latencies.sort()
     p95 = latencies[min(len(latencies) - 1, int(len(latencies) * 0.95))] if latencies else 0.0
+    median_seconds = round(statistics.median(latencies), 2) if latencies else 0.0
     return {
         "json_valid_rate": round(valid / total, 4) if rows else 0.0,
         "online_sample": len(rows),
         "p95_seconds": round(p95, 2),
-        "median_seconds": round(statistics.median(latencies), 2) if latencies else 0.0,
+        "median_seconds": median_seconds,
+        "process_seconds": median_seconds if latencies else None,
         "engines": engines,
         "note": "单条整理耗时的系统部分；人工核对时间需 4 人计时 200 条，另行统计",
     }
@@ -328,7 +331,7 @@ def main() -> int:
     (OUT_DIR / "report.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(f"\n报告已写入 {report_md} 与 data/eval/report.json")
+    print(f"\n报告已写入 {report_md} 与 data/eval/metrics/report.json")
 
     checked = [key for key in TARGETS if result.get(key) is not None]
     ok = all(_judge(key, result[key]) == "达标" for key in checked)

@@ -30,7 +30,7 @@ from app.models.entities import (
     User,
     WorkOrder,
 )
-from app.services import agentic_rag, knowledge, llm, pci, workorder
+from app.services import knowledge, llm, pci, workorder
 
 logger = logging.getLogger("agent")
 ROUTE_RE = re.compile(r"(X\d{3})", re.IGNORECASE)
@@ -94,8 +94,13 @@ def _tool_search_knowledge_rag(db: Session, args: dict, cfg=None) -> dict:
 
 
 def _tool_search_knowledge_rag_actor(db: Session, args: dict) -> dict:
-    """TOOLS 适配层：注入 Agent 主模型 cfg。"""
-    return _tool_search_knowledge_rag(db, args, cfg=settings.agent_llm)
+    """TOOLS 适配层：注入当前默认服务商（模型服务管理页配置）作为重排模型。"""
+    from app.core.db import SessionLocal
+    from app.services import platform as platform_service
+
+    with SessionLocal() as pdb:
+        cfg = platform_service.resolve_llm(pdb, "agent")
+    return _tool_search_knowledge_rag(db, args, cfg=cfg)
 
 
 def _tool_route_health(db: Session, args: dict) -> dict:
@@ -320,12 +325,14 @@ _PARAM_SCHEMAS: dict[str, dict] = {
 }
 
 
-def _tool_specs_for_llm(role: str | None = None) -> list[dict]:
+def _tool_specs_for_llm(role: str | None = None, exclude: set[str] | None = None) -> list[dict]:
     specs = []
     for name, meta in TOOLS.items():
         # 只把当前用户有权调用的工具交给模型：否则模型可能选中无权工具，
         # 白白消耗一步（返回 403），也会让模型误以为该能力可用。
         if role and (meta["roles"] is None or role not in meta["roles"]):
+            continue
+        if exclude and name in exclude:
             continue
         schema = _PARAM_SCHEMAS.get(name) or {
             key: {"type": "string", "description": desc} for key, desc in meta["parameters"].items()
@@ -383,7 +390,25 @@ def execute_tool(name: str, args: dict, actor_id: int) -> dict:
     # 既用于最终答复，也用于写入 t_agent_step.tool_output(JSON)。
     text = json.dumps(output, ensure_ascii=False, default=str)
     if len(text) > MAX_OUTPUT_CHARS:
-        return {"truncated": True, "preview": text[:MAX_OUTPUT_CHARS]}
+        record = {"truncated": True, "preview": text[:MAX_OUTPUT_CHARS]}
+        # 截断只该影响给模型看的上下文长度，不能把引用来源一起丢掉：
+        # 命中结果过长时额外保留精简 hits，保证 citations 仍可生成。
+        hits = output.get("hits") if isinstance(output, dict) else None
+        if hits:
+            record["query"] = output.get("query")
+            record["count"] = output.get("count")
+            record["hits"] = [
+                {
+                    "chunk_no": hit.get("chunk_no"),
+                    "source_name": hit.get("source_name"),
+                    "doc_code": hit.get("doc_code"),
+                    "clause_no": hit.get("clause_no"),
+                    "score": hit.get("score"),
+                    "content": (hit.get("content") or "")[:200],
+                }
+                for hit in hits[:8]
+            ]
+        return record
     return json.loads(text)
 
 
@@ -647,6 +672,25 @@ SUMMARY_PROMPT = (
     "引用必须来自 search_knowledge 返回并标注来源；工具未返回的信息不要补充。"
 )
 
+EMPTY_RETRY_PROMPT = (
+    "你上一条回复是空的。请直接基于前文已获得的工具结果，用中文给出完整结论；"
+    "如信息不足，请说明缺少什么，不要返回空内容。"
+)
+
+
+def _compose_fallback_answer(steps: list[dict]) -> str:
+    """模型连续返回空内容时的兜底：用已检索到的片段拼装可读回答，保证有输出。"""
+    citations = _collect_citations(steps)
+    if not citations:
+        return "本次未能生成回答，也未检索到相关资料。请重试，或补充资料后再提问。"
+    lines = ["根据已检索到的资料，整理如下："]
+    for index, cite in enumerate(citations[:3], 1):
+        lines.append(f"{index}. {cite['quote']}……")
+        lines.append(f"   ——《{cite['source']}》")
+    lines.append("以上为知识库原文摘录，请结合原始资料核对。")
+    return "\n".join(lines)
+
+
 NUDGE_PROMPT = (
     "你刚才没有调用 search_knowledge 就直接回答了，这不符合要求。"
     "涉及规范条文或处置依据时，必须先调用 search_knowledge 获取真实片段，再基于片段作答。"
@@ -661,7 +705,8 @@ def _needs_evidence(query: str, content: str, steps: list[dict]) -> bool:
     """
     if not content:
         return False
-    if any(step["tool"] == "search_knowledge" and step["status"] == 0 for step in steps):
+    knowledge_tools = {"search_knowledge", "search_knowledge_rag"}
+    if any(step["tool"] in knowledge_tools and step["status"] == 0 for step in steps):
         return False
     markers = ("规范", "条文", "条款", "标准", "依据", "处置", "怎么修", "如何", "要求")
     return any(marker in query for marker in markers)
@@ -700,6 +745,24 @@ def _tool_context(name: str, output: Any) -> Any:
                 for hit in (output.get("hits") or [])[:3]
             ],
         }
+    if name == "search_knowledge_rag":
+        return {
+            "query": output.get("query"),
+            "rewritten": output.get("rewritten"),
+            "count": output.get("count"),
+            "recall_quality": output.get("recall_quality"),
+            "need_more": output.get("need_more"),
+            "suggestion": output.get("suggestion"),
+            "hits": [
+                {
+                    "source_name": hit.get("source_name"),
+                    "clause_no": hit.get("clause_no"),
+                    "score": hit.get("score"),
+                    "content": (hit.get("content") or "")[:260],
+                }
+                for hit in (output.get("hits") or [])[:3]
+            ],
+        }
     if name == "query_inspections":
         return {
             "total": output.get("total"),
@@ -709,11 +772,16 @@ def _tool_context(name: str, output: Any) -> Any:
 
 
 def _collect_citations(steps: list[dict]) -> list[dict]:
+    knowledge_tools = {"search_knowledge", "search_knowledge_rag"}
     citations: list[dict] = []
+    seen_chunks: set = set()
     for step in steps:
-        if step["status"] != 0 or step["tool"] != "search_knowledge":
+        if step["status"] != 0 or step["tool"] not in knowledge_tools:
             continue
         for hit in (step.get("output") or {}).get("hits") or []:
+            if hit.get("chunk_no") in seen_chunks:
+                continue
+            seen_chunks.add(hit.get("chunk_no"))
             citations.append(
                 {
                     "source": hit["source_name"],
@@ -743,10 +811,11 @@ def _run_llm_loop(
     max_steps: int,
     cfg: LLMConfig,
     source_label: str,
+    exclude_tools: set[str] | None = None,
 ) -> dict:
     """真实 function calling 循环：模型选工具 → 执行 → 结果回填 → 模型决定下一步。
 
-    - cfg 决定本次使用的模型链路（Agent 主模型 qwen-plus 或降级 Ollama）；
+    - cfg 决定本次使用的模型链路（模型服务管理的默认服务商 / .env 主链路 / 降级 Ollama）；
     - 每轮模型可返回多个 tool_calls，按序执行并写入运行记录（含真实耗时）；
     - 工具参数错误 / 权限不足会作为 tool 消息回填，模型可据此纠正或终止；
     - 模型未检索却引用规范时追加一次纠错提示，强制补检索；
@@ -755,7 +824,7 @@ def _run_llm_loop(
     """
     started = time.perf_counter()
     budget = max(settings.agent_llm_total_timeout, 1)
-    specs = _tool_specs_for_llm(actor.role)
+    specs = _tool_specs_for_llm(actor.role, exclude=exclude_tools)
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": _system_prompt(actor.role)},
         {"role": "user", "content": query},
@@ -767,6 +836,7 @@ def _run_llm_loop(
     error_message: str | None = None
     model_failed = False
     nudges = 0
+    empty_retries = 0
     auto_retrievals = 0
     model_calls = 0
     model_ms = 0
@@ -805,7 +875,8 @@ def _run_llm_loop(
         )
 
         if not tool_calls:
-            needs = content and _needs_evidence(query, content, steps)
+            # no_rag 模式：用户明确关闭知识检索，不触发纠错/补检索逻辑
+            needs = content and not exclude_tools and _needs_evidence(query, content, steps)
             if needs and nudges == 0:
                 # 纠错提示：不把未经检索的回答写入上下文，避免模型重复上一段回答
                 messages.append({"role": "user", "content": NUDGE_PROMPT})
@@ -850,6 +921,18 @@ def _run_llm_loop(
                 )
                 nudges += 1
                 continue
+            if not (content or "").strip():
+                # 模型偶发返回空内容（长上下文 / 工具结果过长时更容易出现）：
+                # 先提示重答一次，仍为空则用已检索片段拼装，避免前端出现空白气泡。
+                if empty_retries == 0:
+                    logger.warning("agent 模型返回空回答，提示重答一次")
+                    messages.append({"role": "user", "content": EMPTY_RETRY_PROMPT})
+                    empty_retries += 1
+                    continue
+                logger.warning("agent 模型连续返回空回答，改用检索片段拼装")
+                answer = _compose_fallback_answer(steps)
+                stop_reason = "模型返回空回答，已按检索片段拼装"
+                break
             answer = content
             break
 
@@ -1047,10 +1130,14 @@ def run_agent(
     max_steps: int = 5,
     force_local: bool = False,
     rag_mode: str | None = None,
+    session_no: str | None = None,
 ) -> dict:
     started_wall = datetime.now()
     run_no = f"AR{started_wall:%Y%m%d%H%M%S}{db.query(AgentRun).count() % 100:02d}"
-    primary = settings.agent_llm
+    # 模型服务管理页配置了默认服务商时优先使用；否则回落环境变量 Agent 链路
+    from app.services import platform as platform_service
+
+    primary = platform_service.resolve_llm(db, "agent")
     fallback = settings.agent_fallback_llm
     run = AgentRun(
         run_no=run_no,
@@ -1061,6 +1148,7 @@ def run_agent(
         max_steps=min(max_steps, settings.agent_max_steps),
         started_at=started_wall,
         actor_id=actor.id,
+        session_no=(session_no or "").strip()[:40] or None,
     )
     db.add(run)
     db.commit()
@@ -1069,47 +1157,20 @@ def run_agent(
     outcome: dict | None = None
     degradation: list[str] = []
 
-    # --- Agentic RAG 提前执行 ---
-    if rag_mode == "agentic_rag" and not force_local:
-        try:
-            rag_runner = agentic_rag.AgenticRAG(db, settings.agent_llm)
-            rag_result = rag_runner.run(query, max_steps=max(max_steps, 4))
-            outcome = {
-                "plan_source": rag_result["plan_meta"]["model"] or "agentic_rag",
-                "model_failed": False,
-                "steps": [
-                    {
-                        "step_index": s["step_index"],
-                        "tool": s["action"],
-                        "args": s["input"],
-                        "output": s["output"],
-                        "status": 0,
-                        "error": None,
-                        "latency_ms": s["latency_ms"],
-                    }
-                    for s in rag_result["steps"]
-                ],
-                "answer": rag_result["answer"],
-                "citations": rag_result["citations"],
-                "status": rag_result["status"],
-                "error_message": None,
-                "plan_meta": {**rag_result["plan_meta"], "mode": "agentic_rag"},
-            }
-            run.planner = outcome["plan_source"]
-            logger.info("run_agent 使用 Agentic RAG 路径：steps=%d", len(outcome["steps"]))
-        except Exception as exc:  # noqa: BLE001
-            logger.exception("agentic_rag 执行失败，降级为普通 Agent 路径")
-            degradation.append(f"Agentic RAG 异常：{exc}")
-            outcome = None
+    # --- 单链路：RAG 检索与业务工具统一由同一次模型规划循环编排 ---
+    # rag_mode='no_rag' 时把知识检索工具从工具集中剔除（仅业务工具/直答）；
+    # 其余情况一条链路全量编排：search_knowledge_rag（含评估-改写-重排迭代）+ 业务工具。
+    exclude_tools = {"search_knowledge", "search_knowledge_rag"} if rag_mode == "no_rag" else None
 
-    # --- 普通 Agent function calling 路径（Agentic RAG 失败或未请求时走这里）---
     if outcome is None:
         if not force_local:
             reason = _unavailable_reason(primary)
             if reason:
                 degradation.append(f"主模型 {primary.model} 不可用：{reason}")
             else:
-                first = _run_llm_loop(query, actor, run.max_steps, primary, f"llm:{primary.model}")
+                first = _run_llm_loop(
+                    query, actor, run.max_steps, primary, f"llm:{primary.model}", exclude_tools=exclude_tools
+                )
                 if not first["model_failed"]:
                     outcome = first
                 else:
@@ -1119,7 +1180,9 @@ def run_agent(
                 if reason:
                     degradation.append(f"兜底模型不可用：{reason}")
                 else:
-                    second = _run_llm_loop(query, actor, run.max_steps, fallback, f"llm:{fallback.model}")
+                    second = _run_llm_loop(
+                        query, actor, run.max_steps, fallback, f"llm:{fallback.model}", exclude_tools=exclude_tools
+                    )
                     if not second["model_failed"]:
                         second["plan_meta"]["primary_error"] = "；".join(degradation) or None
                         second["plan_meta"]["fallback_used"] = True
@@ -1166,10 +1229,11 @@ def run_agent(
     return {
         "run_no": run.run_no,
         "query": query,
+        "session_no": run.session_no,
         "planner": run.planner,
         "plan_source": run.planner,
         "plan_meta": outcome["plan_meta"],
-        "llm_enabled": llm.available(settings.agent_llm),
+        "llm_enabled": llm.available(primary),
         "llm_provider": outcome["plan_meta"].get("provider"),
         "llm_model": outcome["plan_meta"].get("model"),
         "status": run.status,

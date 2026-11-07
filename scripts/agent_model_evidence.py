@@ -224,16 +224,19 @@ def main() -> int:
     print(f"\n运行记录已保存：{out_path}")
 
     llm_runs = [item for item in runs if (item["plan_source"] or "").startswith("llm:")]
-    qwen_runs = [item for item in runs if item["plan_source"] == "llm:qwen-plus"]
+    # 主模型可能来自模型服务管理的默认服务商，从自检结果取实际模型名而非写死 qwen-plus
+    primary_model = (agent_health.get("primary") or {}).get("model") or "qwen-plus"
+    primary_source = f"llm:{primary_model}"
+    qwen_runs = [item for item in runs if item["plan_source"] == primary_source]
     multi = next((item for item in runs if item["label"].startswith("3-")), None)
     denied = next((item for item in runs if item["label"].startswith("4-")), None)
     failed = next((item for item in runs if item["label"].startswith("5-")), None)
     rag_supported = next((item for item in rag_results if item["label"].startswith("R1-")), None)
     rag_refused = next((item for item in rag_results if item["label"].startswith("R2-")), None)
     checks = [
-        ("Agent 链路 active 为 qwen-plus", agent_health.get("active") == "llm:qwen-plus"),
-        ("至少 3 条任务由 qwen-plus 完成（llm:qwen-plus）", len(qwen_runs) >= 3),
-        ("多步依赖任务由 qwen-plus 完成", bool(multi and multi["plan_source"] == "llm:qwen-plus" and multi["steps_count"] >= 2)),
+        (f"Agent 链路 active 为主模型（{primary_model}）", agent_health.get("active") == primary_source),
+        (f"至少 3 条任务由主模型完成（{primary_source}）", len(qwen_runs) >= 3),
+        ("多步依赖任务由主模型完成", bool(multi and multi["plan_source"] == primary_source and multi["steps_count"] >= 2)),
         ("viewer 权限被工具层拦截", bool(denied and any(step["status"] == 2 for step in denied["steps"]))),
         ("工具失败场景有记录", bool(failed and any(step["status"] != 0 for step in failed["steps"]))),
         ("RAG 链路（Ollama）可用", rag_health.get("status") == "ok"),

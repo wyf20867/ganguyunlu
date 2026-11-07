@@ -11,23 +11,32 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.errors import BizError
-from app.models.entities import AgentRun, AgentStep, User
+from app.models.entities import AgentRun, AgentStep, ModelProvider, User
 from app.schemas import AgentRunRequest
 from app.services import agent, audit, llm
 
 router = APIRouter(prefix="/agent", tags=["Agent 智能助手"])
 
 
-@router.get("/model-health", summary="Agent 链路自检（qwen-plus 主链路 + Ollama 兜底）")
+@router.get("/model-health", summary="Agent 链路自检（默认服务商优先，回落 .env 主链路 + Ollama 兜底）")
 def model_health(
     deep: bool = Query(True, description="是否执行轻量补全测试"),
+    db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """分别检查 Agent 主模型与兜底模型；未配置/不可达时返回明确状态（code 恒为 0），不抛异常。"""
-    primary = llm.health_check(settings.agent_llm, deep=deep)
+    """检查 Agent 主模型与兜底模型。
+
+    主模型与 run_agent 同源（模型服务管理页的默认服务商优先，未配置才回落 .env），
+    否则页面自检结果会和实际运行链路不一致。未配置/不可达时返回明确状态（code 恒为 0），不抛异常。
+    """
+    from app.services import platform as platform_service
+
+    primary_cfg = platform_service.resolve_llm(db, "agent")
+    default_row = platform_service.get_default_provider(db)
+    primary = llm.health_check(primary_cfg, deep=deep)
     fallback = llm.health_check(settings.agent_fallback_llm, deep=deep)
     if primary["status"] == "ok":
-        active = f"llm:{settings.agent_llm.model}"
+        active = f"llm:{primary_cfg.model}"
     elif fallback["status"] == "ok":
         active = f"llm:{settings.agent_fallback_llm.model}"
     else:
@@ -35,17 +44,22 @@ def model_health(
     data = {
         **primary,
         "label": "agent",
+        "source": "database" if default_row else "env",
+        "provider_name": default_row.name if default_row else None,
         "primary": primary,
         "fallback": fallback,
         "active": active,
-        "degraded": active != f"llm:{settings.agent_llm.model}",
+        "degraded": active != f"llm:{primary_cfg.model}",
     }
     return {"code": 0, "message": "ok", "data": data}
 
 
 @router.get("/tools", summary="可用工具与权限")
-def list_tools(user: User = Depends(get_current_user)):
-    primary = settings.agent_llm
+def list_tools(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services import platform as platform_service
+
+    primary = platform_service.resolve_llm(db, "agent")
+    default_row = platform_service.get_default_provider(db)
     fallback = settings.agent_fallback_llm
     return {
         "code": 0,
@@ -55,6 +69,8 @@ def list_tools(user: User = Depends(get_current_user)):
             "llm_enabled": primary.enabled,
             "llm_provider": llm.provider(primary),
             "llm_model": primary.model or None,
+            "llm_source": "database" if default_row else "env",
+            "llm_provider_name": default_row.name if default_row else None,
             "llm_api_key_set": primary.key_set,
             "fallback_llm": {
                 "enabled": fallback.enabled,
@@ -79,11 +95,18 @@ def list_tools(user: User = Depends(get_current_user)):
     }
 
 
-def _plan_detail(plan_source: str) -> tuple[str | None, str | None]:
-    """从 plan_source（llm:qwen-plus / llm:qwen3:1.7b / local）反推模型与通道。"""
+def _plan_detail(db: Session, plan_source: str) -> tuple[str | None, str | None]:
+    """从 plan_source（llm:<model> / local）反推模型与通道。
+
+    模型可能来自「模型服务管理」的默认服务商，也可能来自 .env 主链路/兜底链路，
+    先按模型名查库内服务商，查不到再比对环境变量配置，避免把服务商标错。
+    """
     if not plan_source.startswith("llm:"):
         return None, None
     model = plan_source.split(":", 1)[1]
+    row = db.scalar(select(ModelProvider).where(ModelProvider.model == model, ModelProvider.is_deleted == 0))
+    if row:
+        return model, "openai_compatible"
     cfg = settings.agent_llm if settings.agent_llm.model == model else settings.agent_fallback_llm
     return model, llm.provider(cfg)
 
@@ -109,11 +132,12 @@ def _scrub(value: object) -> object:
 
 
 def _run_dict(db: Session, run: AgentRun, with_steps: bool = False) -> dict:
-    model, provider = _plan_detail(run.planner)
+    model, provider = _plan_detail(db, run.planner)
     data = {
         "run_no": run.run_no,
         "actor_id": run.actor_id,
         "query": run.query,
+        "session_no": run.session_no,
         "planner": run.planner,
         "plan_source": run.planner,
         "llm_model": model,
@@ -160,7 +184,11 @@ def run(
     if cached:
         return cached
     rag_mode = getattr(payload, "rag_mode", None)
-    data = agent.run_agent(db, payload.query, user, payload.max_steps, force_local=payload.force_local, rag_mode=rag_mode)
+    session_no = getattr(payload, "session_no", None)
+    data = agent.run_agent(
+        db, payload.query, user, payload.max_steps,
+        force_local=payload.force_local, rag_mode=rag_mode, session_no=session_no,
+    )
     audit.write_operation(
         db, request, user, "agent_run", data["run_no"], payload.model_dump(), data, 0 if data["status"] == 0 else 1
     )
@@ -191,6 +219,72 @@ def list_runs(
             "page_size": page_size,
             "scope": "all" if user.role == "admin" else "self",
             "list": [_run_dict(db, row) for row in rows],
+        },
+    }
+
+
+@router.get("/sessions", summary="会话历史（按会话分组，管理员可见全部，其他角色仅本人）")
+def list_sessions(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """把运行记录按 session_no 聚成会话：标题取会话第一条提问，附轮次与最后活动时间。"""
+    stmt = select(AgentRun)
+    if user.role != "admin":
+        stmt = stmt.where(AgentRun.actor_id == user.id)
+    rows = list(db.scalars(stmt.order_by(AgentRun.id.desc()).limit(2000)))
+
+    sessions: dict[str, dict] = {}
+    for row in rows:
+        # 旧数据没有 session_no：每条运行自成一会话，用 run_no 兜底标识
+        key = row.session_no or row.run_no
+        entry = sessions.get(key)
+        if entry is None:
+            entry = {
+                "session_no": key,
+                "title": row.query,
+                "rounds": 0,
+                "last_active": row.started_at,
+                "last_run_no": row.run_no,
+            }
+            sessions[key] = entry
+        entry["rounds"] += 1
+        if row.started_at and entry["last_active"] and row.started_at > entry["last_active"]:
+            entry["last_active"] = row.started_at
+
+    ordered = sorted(sessions.values(), key=lambda s: s["last_active"] or "", reverse=True)
+    total = len(ordered)
+    start = (page - 1) * page_size
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "scope": "all" if user.role == "admin" else "self",
+            "list": ordered[start : start + page_size],
+        },
+    }
+
+
+@router.get("/sessions/{session_no}", summary="会话详情（会话内全部运行，按时间正序，含工具步骤）")
+def session_detail(session_no: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    stmt = select(AgentRun).where((AgentRun.session_no == session_no) | (AgentRun.run_no == session_no))
+    if user.role != "admin":
+        stmt = stmt.where(AgentRun.actor_id == user.id)
+    rows = list(db.scalars(stmt.order_by(AgentRun.id.asc())))
+    if not rows:
+        raise BizError(4004, "会话不存在", 404)
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            "session_no": session_no,
+            "rounds": len(rows),
+            "runs": [_run_dict(db, row, with_steps=True) for row in rows],
         },
     }
 

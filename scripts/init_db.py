@@ -1,14 +1,14 @@
-"""初始化数据库：建库建表 + 账号 + 3 条县道 + 443 个模型节点 + 规范条文。
+"""初始化数据库：建表 + 账号 + 3 条县道 + 443 个模型节点 + 规范条文。
 
+默认使用项目内 SQLite 单文件 data/gangu_road.db，无需安装或启动数据库服务。
 用法（在项目根目录）：
-    .venv\\Scripts\\python.exe scripts\\init_db.py
+    uv run python scripts/init_db.py
 """
 from __future__ import annotations
 
 import sys
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -36,27 +36,15 @@ HASH_DEMO = "$2b$10$r81W7MtLjFbumtCMtBl1duTU1t/XCm4TmMIETPpXgnpKkLfj2k01S"
 
 
 def ensure_database() -> None:
+    """SQLite 单文件确保父目录存在；其它数据库需由使用方自行准备库。"""
     url = settings.database_url
-    if not url.startswith("mysql"):
+    if url.startswith("sqlite"):
+        raw = url.split("///", 1)[-1].lstrip("/")
+        db_path = Path(raw) if Path(raw).is_absolute() else ROOT / raw
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"[init] SQLite 数据库文件：{db_path}")
         return
-    parts = urlsplit(url.replace("mysql+pymysql://", "http://"))
-    db_name = parts.path.lstrip("/") or "gangu_road"
-    username = parts.username or "root"
-    password = parts.password or ""
-    host = parts.hostname or "127.0.0.1"
-    port = parts.port or 3306
-    import pymysql
-
-    connection = pymysql.connect(host=host, port=port, user=username, password=password, charset="utf8mb4")
-    try:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                f"CREATE DATABASE IF NOT EXISTS `{db_name}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-            )
-        connection.commit()
-        print(f"[init] 数据库 {db_name} 就绪 @ {host}:{port}")
-    finally:
-        connection.close()
+    print(f"[init] 外部数据库 {url.split('://')[0]}：请确认库已存在，ORM 只负责建表")
 
 
 def seed_users(db) -> None:
@@ -169,7 +157,7 @@ def ensure_schema() -> None:
     columns = {column["name"] for column in inspector.get_columns("t_agent_run")}
     if "stop_reason" not in columns:
         with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE t_agent_run ADD COLUMN stop_reason VARCHAR(120) NULL"))
+            conn.execute(text("ALTER TABLE t_agent_run ADD COLUMN stop_reason VARCHAR(120)"))
         print("[init] 已为 t_agent_run 补充 stop_reason 列")
 
 

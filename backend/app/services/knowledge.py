@@ -470,24 +470,72 @@ def _lexical_coverage(question: str, content: str) -> float:
     return len(query_tokens & content_tokens) / len(query_tokens)
 
 
-def answer_question(db: Session, question: str, top_k: int = 5) -> dict:
-    cfg = settings.rag_llm
+def answer_question(db: Session, question: str, top_k: int | None = None) -> dict:
+    from app.services import platform  # 局部导入避免循环依赖
+
+    cfg = platform.resolve_llm(db, "rag")
+    orch = platform.get_orchestration(db)
+    if top_k is None:
+        top_k = orch.top_k if orch and orch.top_k else settings.rag_top_k
+    if orch and orch.system_prompt and orch.system_prompt.strip():
+        system_prompt = orch.system_prompt.strip()
+    else:
+        system_prompt = SYSTEM_PROMPT
+    temperature = float(orch.temperature) if orch and orch.temperature is not None else 0.1
+
+    # 编排关闭知识检索节点：模型凭自身知识直接作答，不给出引用
+    if orch is not None and not orch.retrieval_enabled:
+        if llm.available(cfg):
+            response = llm.chat(
+                cfg,
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": question},
+                ],
+                temperature=temperature,
+            )
+            content = ((response.get("choices") or [{}])[0].get("message", {}).get("content") or "").strip()
+            if content:
+                return {
+                    "answer": _strip_contradictory_refusal(content),
+                    "citations": [],
+                    "mode": "no_retrieval",
+                    "refused": False,
+                    "planner_note": f"知识检索节点已关闭，{cfg.model} 凭自身知识直接作答（无引用，请人工核对）。",
+                    "llm_enabled": True,
+                    "llm_provider": llm.provider(cfg),
+                    "llm_model": cfg.model,
+                }
+        return {
+            "answer": "知识检索节点已在「智能体编排」中关闭，且当前未配置可用模型，无法回答。请在编排页开启知识检索或配置模型服务。",
+            "citations": [],
+            "mode": "no_retrieval",
+            "refused": True,
+            "planner_note": "检索关闭 + 模型不可用，拒绝回答以避免编造。",
+            "llm_enabled": llm.available(cfg),
+            "llm_provider": llm.provider(cfg) if cfg.enabled else None,
+            "llm_model": cfg.model or None,
+        }
+
     hits = search(db, question, top_k)
     expanded_question = rewrite_query(question)
-    # 双重门槛：相关度分数 + 查询词覆盖率；资料外问题即使分数不低也拒答，避免伪造引用。
+    # 三重门槛：相关度分数 + 查询词覆盖率 + 召回质量。资料外问题（如新导入语料带来的
+    # 虚高弱命中）即使分数不低，只要召回质量 poor 且 top1 低于拒答辅助线也拒答，避免伪造引用。
     good_hits = [
         hit
         for hit in hits
         if hit["score"] >= settings.rag_min_score
         and _lexical_coverage(expanded_question, hit["content"]) >= 0.15
     ]
-    if not good_hits:
+    recall_eval = evaluate_recall(question, hits)
+    weak_top1 = not hits or hits[0]["score"] < settings.rag_refuse_score
+    if not good_hits or (recall_eval["quality"] == "poor" and weak_top1):
         return {
             "answer": "现有资料不足以回答该问题。检索未命中相关片段，请补充资料或换一种表述。",
             "citations": [],
             "mode": "no_evidence",
             "refused": True,
-            "planner_note": "检索结果未达到相关度或关键词覆盖门槛，未调用生成模型，避免伪造出处。",
+            "planner_note": "检索结果未达到相关度、关键词覆盖或召回质量门槛，未调用生成模型，避免伪造出处。",
             "llm_enabled": llm.available(cfg),
             "llm_provider": llm.provider(cfg) if cfg.enabled else None,
             "llm_model": cfg.model or None,
@@ -514,9 +562,10 @@ def answer_question(db: Session, question: str, top_k: int = 5) -> dict:
         response = llm.chat(
             cfg,
             [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": f"资料：\n{context}\n\n问题：{question}"},
             ],
+            temperature=temperature,
         )
         content = ""
         if response:

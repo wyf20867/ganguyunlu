@@ -58,6 +58,7 @@ def pci_trend(
         elements = [
             {
                 "element_id": row.element_id,
+                "route_code": row.route_code,
                 "component_type": row.component_type,
                 "stk_range": f"{row.start_stk}-{row.end_stk}",
                 "pci": float(row.pci_value) if row.pci_value is not None else None,

@@ -65,6 +65,8 @@ export const agentApi = {
   tools: () => http.get('/agent/tools'),
   modelHealth: (deep = true) => http.get('/agent/model-health', { params: { deep } }),
   run: (payload) => http.post('/agent/run', payload, { timeout: 150000 }),
+  sessions: (params = {}) => http.get('/agent/sessions', { params }),
+  sessionDetail: (sessionNo) => http.get(`/agent/sessions/${encodeURIComponent(sessionNo)}`),
   runs: (params = {}) => http.get('/agent/runs', { params }),
   detail: (runNo) => http.get(`/agent/runs/${runNo}`)
 }
@@ -80,4 +82,30 @@ export const systemApi = {
 export const exportApi = {
   monthlyReport: (payload) => http.post('/exports/monthly-report', payload),
   download: (filename) => http.get(`/exports/download/${encodeURIComponent(filename)}`, { responseType: 'blob' })
+}
+
+export const platformApi = {
+  // 模型服务管理
+  providerPresets: () => http.get('/models/presets'),
+  providers: () => http.get('/models/providers'),
+  createProvider: (payload) => http.post('/models/providers', payload),
+  updateProvider: (id, payload) => http.put(`/models/providers/${id}`, payload),
+  removeProvider: (id) => http.delete(`/models/providers/${id}`),
+  setDefaultProvider: (id) => http.post(`/models/providers/${id}/default`),
+  testProvider: (id) => http.post(`/models/providers/${id}/test`),
+  // 智能体编排
+  getOrchestration: () => http.get('/orchestration'),
+  saveOrchestration: (payload) => http.put('/orchestration', payload),
+  // 问答评估
+  evalCases: () => http.get('/rag-eval/cases'),
+  createCase: (payload) => http.post('/rag-eval/cases', payload),
+  updateCase: (id, payload) => http.put(`/rag-eval/cases/${id}`, payload),
+  removeCase: (id) => http.delete(`/rag-eval/cases/${id}`),
+  seedCases: () => http.post('/rag-eval/seed'),
+  runEval: (payload) => http.post('/rag-eval/run', payload, { timeout: 300000 }),
+  startEvalJob: (payload) => http.post('/rag-eval/run/jobs', payload),
+  evalJob: (jobId) => http.get(`/rag-eval/run/jobs/${jobId}`),
+  evalRuns: (params = {}) => http.get('/rag-eval/runs', { params }),
+  evalRun: (runNo) => http.get(`/rag-eval/runs/${runNo}`),
+  evalReview: (runNo, review) => http.put(`/rag-eval/runs/${runNo}/review`, { review })
 }

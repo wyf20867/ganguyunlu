@@ -1,7 +1,8 @@
 """集中配置：全部从环境变量读取，未配置时使用本地可运行的默认值。
 
-数据库默认连接本项目自带的 MySQL 8 实例（127.0.0.1:3307）；
-可通过 DATABASE_URL 切换到本机其他 MySQL 或 SQLite（sqlite:///./data/gangu.db）。
+数据库默认使用项目内 SQLite 单文件 data/gangu_road.db（无需安装或启动数据库服务，
+PyCharm 的 Database 工具可直接打开该文件查看全部表）；
+可通过 DATABASE_URL 切换到其它 SQLAlchemy 支持的数据库。
 
 模型配置拆成两条独立链路：
 - RAG_LLM_*：知识库问答生成（默认本地 Ollama）
@@ -76,7 +77,7 @@ class Settings:
     # ---- 数据库 ----
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "mysql+pymysql://root:@127.0.0.1:3307/gangu_road?charset=utf8mb4",
+        "sqlite:///./data/gangu_road.db",
     )
     db_echo: bool = _bool("DB_ECHO", False)
 
@@ -122,7 +123,10 @@ class Settings:
     rag_chunk_overlap: int = _int("RAG_CHUNK_OVERLAP", 80)
     rag_top_k: int = _int("RAG_TOP_K", 5)
     rag_min_score: float = _float("RAG_MIN_SCORE", 0.12)
-    rag_max_file_mb: int = _int("RAG_MAX_FILE_MB", 10)
+    # 拒答辅助线：召回质量 poor 且 top1 分数低于该值时判定为资料外问题（0.62 取资料内 ok 档 0.645+ 与
+    # 常见资料外虚高命中 0.607- 之间的分界，可按语料调整）
+    rag_refuse_score: float = _float("RAG_REFUSE_SCORE", 0.62)
+    rag_max_file_mb: int = _int("RAG_MAX_FILE_MB", 20)
     # 混合检索融合权重：BM25 占 rag_bm25_weight，向量占 1 - rag_bm25_weight
     rag_bm25_weight: float = _float("RAG_BM25_WEIGHT", 0.55)
 

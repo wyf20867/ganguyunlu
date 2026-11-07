@@ -23,9 +23,29 @@ setup_logging()
 logger = logging.getLogger("app")
 
 
+def _migrate_schema(engine) -> None:
+    """轻量列迁移：create_all 只建新表不补旧表列，这里按需 ALTER TABLE（幂等）。"""
+    wanted = {
+        "t_agent_run": ["session_no VARCHAR(40)"],
+        "t_eval_run": ["mode VARCHAR(10) DEFAULT 'hybrid'", "review SMALLINT DEFAULT 0"],
+    }
+    with engine.connect() as conn:
+        for table, columns in wanted.items():
+            existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
+            if not existing:
+                continue
+            for col_def in columns:
+                col_name = col_def.split()[0]
+                if col_name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col_def}"))
+                    logger.info("schema 迁移：%s 新增列 %s", table, col_name)
+        conn.commit()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    _migrate_schema(engine)
     logger.info("应用启动：%s (%s)，数据库已就绪", settings.app_name, settings.app_env)
     rag = settings.rag_llm
     agent_cfg = settings.agent_llm

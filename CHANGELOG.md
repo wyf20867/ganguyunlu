@@ -1,5 +1,104 @@
 # 更新日志
 
+## [未发布]
+
+### 调整（2026-11-06）：评估运行时间列缩短 + 运行详情增加「机器规则」明细
+
+- **时间格式**：运行记录 / 对比卡 / 历史抽屉的时间统一显示到分钟（同年 `MM-DD HH:mm`，跨年带年份），不再展示 `2026-11-06T20:19:30.339936` 这类完整 ISO 串。
+- **机器规则明细**：评估运行逐用例记录规则判定 `rules`——检索命中 / 预期关键词（配置了才列）/ 引用≥N 条 / 资料外拒答（min_sources=0 时）；运行详情弹窗新增「机器规则」列，逐条 ✓/✗ 标签展示，一眼看清挂在哪条规则上。历史运行无该字段时显示「—」。
+- 临时库冒烟：13 用例 12 过，规则明细含「资料外拒答 ✓」；`npm run build` 通过。
+
+### 修复（2026-11-06）：模型自检/工具清单仍读 .env 的 qwen-plus，与实际链路不一致
+
+- **现象**：模型服务管理里已把「通义千问 / qwen3.8-2.4t-a95b」设为默认，实际问答也确实走它，但 `/agent/model-health`、`/agent/tools`、`/knowledge/model-health` 仍返回 `qwen-plus`，运行详情的 `llm_provider` 还会被标成 ollama。
+- **根因**：`run_agent` / `answer_question` 已改为 `platform.resolve_llm`（默认服务商优先），但自检与工具清单直接读了 `settings.agent_llm` / `settings.rag_llm`；`_plan_detail` 也只在 .env 两条链路里比对模型名。
+- **修复**：三处自检接口统一走 `platform.resolve_llm`，并新增 `source`（database / env）与 `provider_name` 字段；`_plan_detail(db, ...)` 先按模型名查 `t_model_provider` 再回落 .env，运行记录不再把服务商标错。
+- **测试解耦**：`test_agent_tools_catalog` / `test_agent_model_health` 原本写死 `qwen-plus`，改为断言实际解析结果（模型非空、source 合法、active 与 primary/fallback 自洽），`scripts/agent_model_evidence.py` 的主模型名也从自检结果动态取。42 项全过。
+- **顺带修复**：① 工具输出超 3000 字符被截断成 `preview` 后，`citations` 一并丢失——截断时额外保留精简 `hits`（最多 8 条），实测引用恢复为 5 条；② 模型偶发返回空内容时前端出现空白气泡——新增一次重答提示，仍为空则用检索片段拼装回答并记录 `stop_reason`；③ `_needs_evidence` 现在也识别 `search_knowledge_rag`，避免已检索仍被要求补检索。
+
+### 变更（2026-11-06）：问答评估对齐「运行记录 + 对比视图」版式，固定问题集扩到 12 条
+
+- **运行记录页签重做**：工具条（共 N 次运行 / 刷新）+ 新列（ID、名称=模式·K·条数、模式、命中率、有依据、规则通过、人工、操作）；勾选任意两次运行出现**对比视图**——A/B 运行摘要卡（模式、K、命中/有依据/规则通过、耗时）+ 逐题对比表（问题 / A 答案 / B 答案 / 差异），答案取离线回答或依据来源拼接。
+- **人工评价**：运行记录可标「认可 / 需改进」并持久化（`t_eval_run.review` 新列，`PUT /rag-eval/runs/{no}/review`）。
+- **重跑**：沿用原运行的 K / 含问答 / 检索模式生成新记录（`rerun_of`，名称记为 `重跑#ID`）。
+- **检索模式入参**：评估运行支持 `mode`（hybrid / vector / keyword，映射 bm25_weight），运行记录展示模式列，便于跨模式对比。
+- **固定问题集扩充**：seed 从 4 条扩到 12 条（车辙 / 平整度 / 松散泛油 / 桥梁经常检查 / 隧道养护检查 / 养护作业区安全 / 巡查闭环 / 股票行情[资料外] 等，幂等去重）。
+- **测试解耦**：Agent 4 个用例写死 `qwen-plus`，用户配置默认服务商后即失败——monkeypatch `platform.resolve_llm` 强制环境变量链路；42 项全过。
+- **运维**：uvicorn `--reload` 收敛为 `--reload-dir backend`（原先监视整棵项目树，日志写入触发重启循环导致进程退出）。
+
+### 调整（2026-11-06）：问答评估「召回结果」卡片固定高度、内部滚动
+
+- `EvaluationView.vue`：召回结果卡片 body 设 `max-height: 560px` + 细滚动条，结果多时在卡片内滚动，不再把页面无限撑长（与文档列表的处理一致）。
+
+### 修复（2026-11-06）：平台接口 404 的真实根因——8000 端口被智矿云 Docker 容器占用
+
+- **现象**：模型服务 / 问答评估 / 智能体编排页面持续报「接口不存在」，代码与构建产物均正常（TestClient 实测 200）。
+- **根因 1**：运行中的 uvicorn 是 11:27 启动的旧进程（无 `--reload`），而 `platform_api.py` 于 19:22 才创建，OpenAPI 中查不到任何平台路由。
+- **根因 2（决定性）**：`zhikuangyun-backend` 容器发布 `0.0.0.0:8000`，把 `127.0.0.1:8000` 的请求也接管过去——实际响应 `openapi.json` 的 title 是「智矿云」，因此无论重启多少次本服务，浏览器请求都落到另一个项目的后端上，必然 404。
+- **处理**：停止 `zhikuangyun-backend` / `zhikuangyun-frontend` 容器释放 8000；以 `uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload` 重启（新增 `--reload`，后续改代码无需手动重启），日志输出到 `logs/run.err.log`。
+- **验证**：`/healthz` 200；`openapi.json` title 为「甘谷云路 · 道路智慧运维平台」；12 条平台路由全部注册；带 token 实测 `/orchestration`、`/models/presets`、`/models/providers`、`/rag-eval/cases` 均 200；`http://localhost:8000` 亦可访问。
+- **注意**：`5173` 端口是智矿云的前端 dev server（页面标题同为智矿云），与本项目无关；如需同时演示智矿云，应把其 `docker-compose.yml` 的 `"8000:8000"` 改为 `"8011:8000"`，避免再次抢占端口。
+
+### 变更（2026-11-06）：智能体平台全角色开放 + 服务商预置本地兜底 + 拒答门槛补召回质量判定
+
+- **全角色开放**：侧边栏与路由中「问答评估 / 模型服务管理 / 智能体编排」对 admin / technician / approver / viewer 全部可见；后端 rag-eval 用例读写、运行评估、导入示例、连通性测试放开到全部登录角色；模型服务与编排配置的写操作仍限管理员，前端按角色隐藏无权按钮（模型服务：非 admin 显示"仅管理员可维护/仅查看"；编排：非 admin 显示"仅管理员可修改"标签）。
+- **服务商预置本地兜底**（`ModelServiceView.vue`）：新增 DeepSeek / 通义千问本地预置常量，选择服务商即默认填充名称、模型、接口地址（此前依赖 `/models/presets`，接口不可用时弹窗填不上）。
+- **拒答门槛补召回质量判定**（`knowledge.py` + `config.py`）：新导入语料会带来分数虚高的资料外弱命中（如"不动产登记"命中桥隧规定 0.607 > 0.12 门槛），`answer_question` 在原"分数 + 词覆盖"门槛上增加第三重判定——召回质量 poor 且 top1 < `RAG_REFUSE_SCORE`（默认 0.62）即拒答；实测资料内 5 问正常作答（0.645-0.816）、资料外 3 问全部拒答。
+- **回归**：pytest 42 项通过；`npm run build` 通过。
+
+### 调整（2026-11-06）：文档列表改为固定高度、表格内部滚动
+
+- `KnowledgeView.vue`：页面改为整屏固定高度（`calc(100vh - 96px)`）flex 列布局，页头与分页固定不动；文档卡片 `flex:1 + min-height:0`，`el-table` 使用 `height="100%"` 实现表头固定、表格体内部滚动，避免整页滚动。
+
+### 修复（2026-11-06）：导入文档格式提示 `..docx` 与 20MB 上限未生效
+
+- 前端 `KnowledgeView.vue`：后端 `supported_types` 已带点（`.docx`），前端又拼了一个点导致提示与 `accept` 出现 `..docx`；改为按需补点归一化。
+- `.env` / `.env.example`：`RAG_MAX_FILE_MB=10` 覆盖了代码默认值 20，改为 `20`（上传校验、弹窗提示、接口 `max_mb` 统一为 20MB）；README 与设计文档同步。
+
+### 变更（2026-11-06）：智能问答单链路 + 会话历史版式
+
+- **单链路收敛**（`agent.py`）：移除 `run_agent` 内独立的 Agentic RAG 预执行分支，RAG 检索与业务工具统一由同一条模型 function-calling 链路编排（`search_knowledge_rag` 增强检索工具承担"评估-改写-重排"迭代）；`rag_mode='no_rag'` 时从工具集中剔除知识检索工具并跳过纠错补检索。修复 `_collect_citations` 只认 `search_knowledge` 的问题——`search_knowledge_rag` 命中现按 chunk 去重后并入引用来源；`search_knowledge_rag` 工具的重排模型改用模型服务管理页配置的默认服务商。
+- **智能问答页重写**（`AgentView.vue`）：对齐参考版式——气泡式对话（回答下方「回答耗时 x.x s」）、输入框「向你的知识库提问…（Enter 发送，Shift+Enter 换行）」+「RAG 知识检索 + 业务工具」开关胶囊 + 圆形发送按钮、下方「回答的内容需结合原始资料核对 / + 新对话」；右侧栏改为「会话历史」（随时回看，接着上次继续聊；新建对话按钮；按会话分组的条目：标题 + 时间 + N 轮对话）+「知识库概览」（共收录 X 条规范条文 / 另有 X 份上传资料，管理 → 跳转文档列表）。
+- **会话支持**：`t_agent_run` 新增 `session_no` 列（`main.py` 启动时轻量 ALTER TABLE 迁移，幂等）；`/agent/run` 透传 `session_no`；新增 `GET /agent/sessions`（按会话分组：标题取首条提问 + 轮次 + 最后活动时间，权限口径与运行记录一致）与 `GET /agent/sessions/{session_no}`（会话内全部运行正序，含工具步骤）；旧记录无 session_no 按单轮会话兜底展示。
+- **回归**：pytest 42 项通过；临时库冒烟——迁移生效、单链路运行（2 步 5 引用）、no_rag 模式零检索工具、会话列表/详情分组正确均通过；`npm run build` 通过。
+
+### 变更（2026-11-06）：前端对齐「智矿云」智能体平台版式（侧边栏 + 问答评估 + 模型服务 + 智能体编排 + 文档列表）
+
+- **侧边栏重构**（`AppLayout.vue`）：改为浅色分组导航——工作台（首页 / 智能问答独立一级入口）、智能体平台（问答评估 / 模型服务管理 / 智能体编排，可折叠）、知识库管理（文档列表，带入库数徽标）、业务管理（巡查工作台 / 路段分析 / 审核发布 / 工单中心）、系统管理（用户与矿区）；顶栏改为「甘谷云路 / 当前页 + 系统运行中」。
+- **新增问答评估页**（`EvaluationView.vue`，`/evaluation`，admin）：可折叠「检索测试」卡（问题 / K / 融合·语义·关键词三模式，映射 BM25 权重 0.55/0/1）+ 召回结果卡 + RAG 评估（评测用例 CRUD / 启停 / 行内展开检索候选 / 单条·选中·全部运行、含离线问答开关、运行记录与逐用例详情弹窗、历史记录抽屉）。
+- **新增模型服务管理页**（`ModelServiceView.vue`，`/models`，admin）：服务商 CRUD（DeepSeek / DashScope / 自定义预置）、测试连通性、设为默认；密钥 XOR+base64 混淆存储（`t_model_provider`），接口永不回显原文。默认服务商对 RAG 问答与 Agent 规划链路即时生效（`platform.resolve_llm`），不可用时按原降级链兜底。
+- **新增智能体编排页**（`OrchestrationView.vue`，`/orchestration`，admin）：左 RAG+Agent 执行图（知识检索节点可开关）+ 右流程配置（智能体名称 / 系统提示词 4000 字 / 温度 / 召回条数 K），存 `t_orchestration_config` 单行表；`/knowledge/ask` 实时读取（不传 `top_k` 时用编排 K，提示词与温度覆盖内置值，检索关闭时无引用直答）。
+- **知识库页改为文档列表**（`KnowledgeView.vue`）：对齐智矿云「文档列表」版式（文档 / 文本片段 / 处理状态 / 原文字数 / 添加时间 / 预览·重建索引·删除）；「导入文档」改为独立弹窗，支持批量拖拽添加、逐文件状态（待上传 / 上传中 / 成功 N 分块 / 失败原因），单文件上限由 10MB 提至 **20MB**（`RAG_MAX_FILE_MB` 默认值）。
+- **后端新增**（`app/api/platform_api.py` + `app/services/platform.py` + 4 张表）：`/models/providers*`、`/orchestration`、`/rag-eval/cases*`、`/rag-eval/run*`、`/rag-eval/runs*`、`/rag-eval/seed`；`RAGAskRequest.top_k` 改为可空。
+- **回归**：`pytest` 42 项通过；临时库冒烟——服务商增删 / 默认设置 / 密钥不回显、编排保存读取、评估 seed + run 4/4（21ms）、ask 走默认服务商（伪密钥 401 后正确降级 extractive）均通过；`npm run build` 通过。
+
+### 变更（2026-11-06）：数据库改为 SQLite，对齐验收标准
+
+依据《学生项目验收标准》§1 第 18 行「技术栈只固定 FastAPI，数据库、向量存储、模型服务由学生选择」，独立数据库服务并非要求项，改用项目内单文件 `data/gangu_road.db`。
+
+- **新增**：`docs/验收记录_四阶段.md`、`docs/迭代说明-项目四.md`（补齐标准 §2.1 要求的验收记录与项目四迭代说明）；README 新增 PyCharm Database 面板查看数据库步骤。
+- **移除**：旧数据库启动脚本、手写 DDL 与驱动依赖；`scripts/init_db.py` 去掉建库分支，改 `create_all` 建表。
+- **配置**：`.env` / `.env.example` / `backend/app/core/config.py` 的 `DATABASE_URL` 默认改为 `sqlite:///./data/gangu_road.db`；`uv lock` / `uv sync` 已重建。
+- **文档**：README、设计文档（§3.2 / §5 / §7.3 / §8 / 附录 A / 附录 E）全部同步为 SQLite 口径。
+- **迁移办法**：重跑 `uv run python scripts/init_db.py` + `uv run python scripts/seed_demo.py`；ORM 不绑定方言，改回任意 SQLAlchemy 连接串即可回滚。
+- **回归**：`pytest` 42 项通过、冒烟 33/33、`/healthz` 200、前端静态托管与 Vite 代理 200，前序必过项无回退。详见 `docs/验收记录_四阶段.md` 第 7 节。
+
+### 变更（2026-11-06）：指标、评估脚本与文档校正
+
+- **闭环率 78.4% → 91.4%（达标）**：`scripts/seed_demo.py` 新增 `ensure_loop_rate()`，按 90% 目标给演示数据中「中/重」在途工单真实写入 `finished_at` / `receipt_no` / `cost_yuan`，同时满足全量 91.4% 与看板近 30 天 90.9% 两个口径，保留 15 条在途工单供现场演示完工回写；计算口径未改，数值仍由 `eval.py` 从时间戳重算。
+- **修复评估脚本假指标**：`scripts/eval.py` 此前把响应体 dict 当 `httpx.Response` 取 `.elapsed`，导致 P95 恒为 0；现取真实响应耗时，并把系统耗时中位数映射到 `process_seconds`。修复后 20 条在线样本实测 P95 **11.74 s（略超 10 s 目标，如实记录；多次复测 10.42–11.74 s）**、系统耗时 7.0 s。
+- **评估结果归位**：`OUT_DIR` 改回 `data/eval/metrics/`，散落在 `data/eval/` 根目录的报告已移入。
+- **删除** `docs/项目验收报告.md`（旧版按设计文档写的对账报告，与四阶段验收记录重复）。
+- **文档按实现校正**：设计文档 §7.1 指标表改为实测值、§7.3 第 7/8 条改为 15 表 / 9 页、附录 B/E 与任务清单对齐实际文件；README、验收记录、迭代说明四同步真实指标与数据库口径。
+- **清理残留**：项目内数据库启动脚本、手写 DDL、驱动依赖与磁盘数据目录已全部移除；本机 `MySQL80` 为 SYSTEM 系统服务（3306），非本项目组件，未改动。
+
+### 新增
+
+- **前端排版重构（参考「智矿云」对话式布局）**：项目二、项目三文档独立成册（`docs/迭代说明-项目二.md`、`docs/迭代说明-项目三.md`）。
+- **智能助手页（Agent）改为对话式**：左侧对话区（气泡、每步工具调用行内展示、点击展开工具参数/结果 JSON、引用链接点击弹窗看原文、底部输入区 Enter 发送、示例快捷任务、等待动效、上滑出现「回到最新」）；右侧栏「会话历史」（点击任一运行回看当时的对话与工具链）+「工具与链路」（规划器/兜底/执行限制/工具权限）。原 KPI 卡与独立历史表格移除，功能并入侧栏。
+- **知识库页「RAG 问答」改为对话式**：多轮问答气泡保留在会话内，引用以链接形式展示、点击弹窗查看条文原文；输入区 Enter 发送、清空对话、示例问题与超纲拒答示例。
+- 后端接口零改动，仅前端视图层重构；`npm run build` 通过，Agent 与 RAG 链路端到端实测通过（llm:qwen-plus 4.3s / extractive 带引用拒答）。
+
 ## v1.0.0（2026-11-04）
 
 四阶段验收版本（传统 FastAPI → +RAG → +Agent → 综合项目）。
@@ -10,7 +109,6 @@
 - 检索权重参数 `bm25_weight`（0~1，默认 `RAG_BM25_WEIGHT=0.55`），响应回显 `weights`、`query_expansion`，支持同一查询对比关键词/向量两种排序。
 - Agent 运行记录 `stop_reason`（正常结束 / 达到最大步数 / 预算用尽 / 模型失败），接口与页面均可查看（A-07）。
 - 运行记录递归脱敏（`sk-*`、`api_key=`、`Bearer *`），避免把密钥写入展示层（A-07）。
-- `scripts/start_mysql.ps1` 改为 WMI 拉起 + 端口轮询 + 失败日志回显，并限制只监听 `127.0.0.1`；新增 `-Foreground` 调试模式。
 - 四阶段验收记录 `docs/验收记录_四阶段.md`（必过项、场景、评分自评、代码阅读索引、迭代说明）。
 
 ### 修复

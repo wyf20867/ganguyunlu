@@ -24,14 +24,31 @@ from app.services import knowledge, llm
 router = APIRouter(prefix="/knowledge", tags=["知识库 / RAG"])
 
 
-@router.get("/model-health", summary="RAG 链路自检（Ollama 探活 + 轻量补全）")
+@router.get("/model-health", summary="RAG 链路自检（默认服务商优先，回落 Ollama）")
 def model_health(
     deep: bool = Query(True, description="是否执行轻量补全测试"),
+    db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """只检查 RAG 生成链路，不受 Agent 配置影响；异常以 status 返回，不抛错。"""
-    info = llm.health_check(settings.rag_llm, deep=deep)
-    return {"code": 0, "message": "ok", "data": {**info, "label": "rag"}}
+    """只检查 RAG 生成链路，不受 Agent 配置影响。
+
+    配置来源与 ask 同源（默认服务商优先，未配置才回落 .env 的 RAG 链路）；异常以 status 返回，不抛错。
+    """
+    from app.services import platform as platform_service
+
+    cfg = platform_service.resolve_llm(db, "rag")
+    row = platform_service.get_default_provider(db)
+    info = llm.health_check(cfg, deep=deep)
+    return {
+        "code": 0,
+        "message": "ok",
+        "data": {
+            **info,
+            "label": "rag",
+            "source": "database" if row else "env",
+            "provider_name": row.name if row else None,
+        },
+    }
 
 
 @router.post("/search", summary="条文与资料混合检索（BM25 + 向量）")
