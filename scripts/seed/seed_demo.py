@@ -1,7 +1,7 @@
 """生成示例业务数据：1,200 条巡查、病害明细、养护建议、186 条工单、检测 CSV 与轨迹。
 
-用法（在项目根目录，先运行 init_db.py）：
-    .venv\\Scripts\\python.exe scripts\\seed_demo.py
+用法（在项目根目录，先运行 scripts/setup/init_db.py）：
+    .venv\\Scripts\\python.exe scripts\\seed\\seed_demo.py
 """
 from __future__ import annotations
 
@@ -12,8 +12,11 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+# scripts/seed/seed_demo.py -> ROOT = 项目根目录
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
+# 固件数据（检测 CSV / 演示轨迹）随代码分发，不落在运行时 data/ 里
+RESOURCES_DIR = ROOT / "backend" / "app" / "resources"
 
 from sqlalchemy import func, select  # noqa: E402
 
@@ -121,7 +124,7 @@ def _suggestion(distress: str, quantity: dict) -> str:
 
 
 def write_detection_csv(elements: list[dict]) -> None:
-    target = ROOT / "data" / "perception" / "detection_2025.csv"
+    target = RESOURCES_DIR / "perception" / "detection_2025.csv"
     target.parent.mkdir(parents=True, exist_ok=True)
     rows = 0
     with target.open("w", encoding="utf-8", newline="") as handle:
@@ -150,7 +153,7 @@ def write_detection_csv(elements: list[dict]) -> None:
 
 def write_gpx() -> None:
     route = ROUTES[0]
-    target = ROOT / "data" / "perception" / "track_X101_20260412.gpx"
+    target = RESOURCES_DIR / "perception" / "track_X101_20260412.gpx"
     offset_lat = 9.0 / 111320.0
     points = []
     for meters in range(11900, 12601, 20):
@@ -498,7 +501,7 @@ def main() -> None:
             ensure_loop_rate(db)
             return
         if int(db.scalar(select(func.count()).select_from(Route)) or 0) == 0:
-            raise SystemExit("请先运行 scripts/init_db.py 初始化基础数据")
+            raise SystemExit("请先运行 scripts/setup/init_db.py 初始化基础数据")
         item_specs = seed_records(db, elements)
         plans_map = seed_plans(db, item_specs)
         seed_work_orders(db, item_specs, plans_map)

@@ -13,7 +13,7 @@
 
 需人工/不适用项在报告中明确标注：建议可用率（人工 1/3/5 评分）、
 单条整理耗时人工部分（4 人计时）、每千条成本（GPU 机时×单价）。
-结果写入 data/eval/metrics/report.json 与 report_<日期>.md。
+结果写入 eval/metrics/report.json 与 report_<日期>.md。
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from sqlalchemy import select  # noqa: E402
@@ -40,7 +40,7 @@ from app.models.entities import (  # noqa: E402
 )
 from app.services.extractor import _distress_type, _parse_stk, _severity  # noqa: E402
 
-OUT_DIR = ROOT / "data" / "eval" / "metrics"
+OUT_DIR = ROOT / "eval" / "metrics"
 DEMO_RECORDS = {"XJ-2026-0412-007", "XJ-2026-0412-011"}
 
 # 设计文档 7.1 的目标值与达标线
@@ -331,7 +331,7 @@ def main() -> int:
     (OUT_DIR / "report.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(f"\n报告已写入 {report_md} 与 data/eval/metrics/report.json")
+    print(f"\n报告已写入 {report_md} 与 eval/metrics/report.json")
 
     checked = [key for key in TARGETS if result.get(key) is not None]
     ok = all(_judge(key, result[key]) == "达标" for key in checked)

@@ -1,13 +1,13 @@
 """A-02 实测证据：Agent 走 qwen-plus（DashScope），RAG 走本地 Ollama，两条链路独立自检与降级。
 
 用法：
-    .venv\\Scripts\\python.exe scripts\\agent_model_evidence.py
-    .venv\\Scripts\\python.exe scripts\\agent_model_evidence.py --base http://127.0.0.1:8000
+    .venv\\Scripts\\python.exe scripts\\quality\\agent_model_evidence.py
+    .venv\\Scripts\\python.exe scripts\\quality\\agent_model_evidence.py --base http://127.0.0.1:8000
 
 前置：后端已启动；AGENT_LLM_* 指向 DashScope qwen-plus（key 已配置或 DASHSCOPE_API_KEY 环境变量），
 RAG_LLM_* 指向本地 Ollama qwen3:1.7b。脚本会真实调用 /api/v1/agent/run 与 /api/v1/knowledge/ask
 （不 mock），并把每次运行的完整记录（plan_source、模型名、每步工具名/参数/耗时/结果、
-最终回答、引用）写入 data/agent_eval/run_YYYYmmdd_HHMMSS.json。
+最终回答、引用）写入 eval/agent/run_YYYYmmdd_HHMMSS.json。
 """
 from __future__ import annotations
 
@@ -20,8 +20,9 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "data" / "agent_eval"
+# scripts/quality/agent_model_evidence.py -> ROOT = 项目根目录
+ROOT = Path(__file__).resolve().parents[2]
+OUT_DIR = ROOT / "eval" / "agent"
 
 
 def login(client: httpx.Client, username: str, password: str) -> str:

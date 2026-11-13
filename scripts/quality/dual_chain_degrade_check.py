@@ -11,7 +11,7 @@
     ..\\..\\.venv\\Scripts\\python.exe -m uvicorn app.main:app --port 8002
 
 用法：
-    .venv\\Scripts\\python.exe scripts\\dual_chain_degrade_check.py
+    .venv\\Scripts\\python.exe scripts\\quality\\dual_chain_degrade_check.py
 """
 from __future__ import annotations
 
@@ -23,8 +23,9 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parents[1]
-OUT_DIR = ROOT / "data" / "agent_eval"
+# scripts/quality/dual_chain_degrade_check.py -> ROOT = 项目根目录
+ROOT = Path(__file__).resolve().parents[2]
+OUT_DIR = ROOT / "eval" / "agent"
 
 
 def login(client: httpx.Client, username: str = "tech01", password: str = "demo1234") -> str:

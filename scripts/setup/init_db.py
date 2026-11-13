@@ -2,7 +2,7 @@
 
 默认使用项目内 SQLite 单文件 data/gangu_road.db，无需安装或启动数据库服务。
 用法（在项目根目录）：
-    uv run python scripts/init_db.py
+    uv run python scripts/setup/init_db.py
 """
 from __future__ import annotations
 
@@ -10,8 +10,11 @@ import sys
 from datetime import date
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+# scripts/setup/init_db.py -> ROOT = 项目根目录
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
+# seed_common 与本脚本不同目录（分属 setup / seed），显式挂到 sys.path
+sys.path.insert(0, str(ROOT / "scripts" / "seed"))
 
 from sqlalchemy import inspect, select, text  # noqa: E402
 
@@ -133,7 +136,8 @@ def seed_knowledge(db) -> None:
 
 
 def seed_sample_upload(db) -> None:
-    sample = ROOT / "data" / "knowledge" / "甘谷县农村公路养护管理办法.md"
+    # 示例资料是随代码分发的固件资产（backend/app/resources/knowledge/），不是运行时上传件
+    sample = ROOT / "backend" / "app" / "resources" / "knowledge" / "甘谷县农村公路养护管理办法.md"
     if not sample.exists():
         return
     exists = db.scalar(

@@ -1,10 +1,10 @@
 """RAG 固定评估集：检索命中率 + 引用支持率 + 资料外问题处理。
 
 用法：
-    .venv\\Scripts\\python.exe scripts\\rag_eval.py
-    .venv\\Scripts\\python.exe scripts\\rag_eval.py --base http://127.0.0.1:8000 --top-k 5
+    .venv\\Scripts\\python.exe scripts\\quality\\rag_eval.py
+    .venv\\Scripts\\python.exe scripts\\quality\\rag_eval.py --base http://127.0.0.1:8000 --top-k 5
 
-评估依赖后端与数据库已启动；结果写入 data/eval/rag/report_<日期>.md。
+评估依赖后端与数据库已启动；结果写入 eval/rag/report_<日期>.md。
 """
 from __future__ import annotations
 
@@ -16,9 +16,10 @@ from pathlib import Path
 
 import httpx
 
-ROOT = Path(__file__).resolve().parent.parent
-QUESTIONS = ROOT / "data" / "eval" / "rag" / "questions.json"
-OUT_DIR = ROOT / "data" / "eval" / "rag"
+# scripts/quality/rag_eval.py -> ROOT = 项目根目录
+ROOT = Path(__file__).resolve().parents[2]
+QUESTIONS = ROOT / "eval" / "rag" / "questions.json"
+OUT_DIR = ROOT / "eval" / "rag"
 
 
 def login(client: httpx.Client) -> str:
