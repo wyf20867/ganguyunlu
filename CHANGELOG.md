@@ -2,6 +2,48 @@
 
 ## [未发布]
 
+### 变更（2026-11-13）：目录架构整改（数据三分法 / 脚本分层 / 测试拆分 / 交付物英文目录）
+
+以"资深目录架构工程师"视角对仓库做了一次结构审计并落地整改，核心是把**一份数据只放一个地方**。
+
+**P0 · 数据三分法（修复真实功能缺陷）**
+- 整改前 `data/` 一个目录同时承担三种角色——运行时产物（DB/上传/导出）、评测资产（`data/eval/`）、**代码资产**（`data/perception/detection_2025.csv` 等），靠 `.gitignore` 四条反向规则维持，脆弱且语义混乱。
+- **修复了一处静默失效**：`services/pci.py` 读 `settings.data_dir/perception/detection_2025.csv`，而 `load_detection()` 有 `if not exists: return []`——一旦 `DATA_DIR` 被重定向（容器内即如此），**接口仍返 200 但 PCI 趋势与病害 Top3 全空，无任何报错**。现改为按模块路径定位 `backend/app/resources/perception/`（`config.resources_dir`），与 `DATA_DIR` 完全解耦。
+- 同类问题一并修复：轨迹 GPX 的两处查找（`api/inspections.py`、`services/attach.py`）、评测报告读取（`api/knowledge_api.py` → `settings.eval_dir`）。
+- **验证**：以全新 `DATA_DIR` 实跑容器同等流程（`init_db` → `seed_demo` → 应用启动）后复核——PCI 趋势 5 期、评估报告 `available=True`（整改前分别为 0 与 False）。
+- 恢复一份被误删的固件资产：`甘谷县农村公路养护管理办法.md`（11 条规范）曾在大清理提交 `eeb11a3` 中丢失，导致 `init_db.seed_sample_upload()` 成为指向不存在文件的死代码。现从 git 历史恢复至 `backend/app/resources/knowledge/`，实测可正常入库（`KF20261113001`，分块 3）。
+- 目录收敛：`data/` 纯运行时（`.gitignore` 以 `data/` 一条规则整体覆盖）、`eval/` 评测资产（顶层，入库）、`backend/app/resources/` 代码资产（入库）。
+
+**P1 · 脚本按职责分层**
+- `scripts/` 由 9 个脚本平铺改为 `setup/`（init_db）、`seed/`（seed_common、seed_demo）、`quality/`（eval、rag_eval、agent_model_evidence、dual_chain_degrade_check、smoke_test）、`dev/`（static_server、task）四层。
+- 各脚本 `ROOT` 由 `parents[1]` 改为 `parents[2]`；`init_db` 跨目录 import `seed_common` 时显式挂 `sys.path`。
+- 修正 Agent 证据脚本的输出路径漂移（原先写 `data/agent_eval/`，与 README 记载的 `data/eval/agent/` 不符），统一到 `eval/agent/`。
+
+**P1 · 清理运行时残留与修正忽略边界**
+- 删除 `tmp/gangu_docker_sim/`（上一轮 Docker 等效验证遗留）；`logs/` 中一次性调试产物（`multi_test*.out`、`req*.json`）已删除，历史日志归档至 `logs/archive/`，**智矿云的日志**（`zhikuangyun-5173.log`、`static-5173.log`）已移出本项目目录。
+- `.gitignore` 补齐缺口：新增 `tmp/`、`logs/`（整体）、`data/`（整体）；`.vscode/` 从版本控制移除（此前 `.vscode/` 被跟踪而 `.idea/` 被忽略，策略不一致）；删除 `backend/app.db`（0 字节空残骸）。
+
+**P1 · 交付物目录英文化**
+- `提交材料/` → `deliverables/`，`01-项目逐字稿/` → `01-script/`，`02-git日志/` → `02-git-log/`，`03-智能体流程图/` → `03-agent-flow/`，`提交材料清单.md` → `README.md`。
+- 原因：中文目录名在 git 中显示为八进制转义，在跨平台工具链与 CI 中持续制造摩擦；并已设置 `core.quotepath=false` 使中文文件名本地可读显示。
+
+**P2 · 后端模块治理**
+- `app/schemas/__init__.py` 385 行单体拆为 7 个业务域模块（base / auth / inspection / road / knowledge / work_order / agent），`__init__.py` 统一 re-export，**16 个 API 模块零改动**。
+- `app/adapters/`（仅 `track_gpx.py` 一个文件，"适配器层"属过度抽象）→ `app/parsers/`。
+- `backend/tests/test_api.py` 799 行单文件拆为 `conftest.py`（夹具）+ 5 个按域测试文件（infra / business / knowledge_rag / agent / extractor）。
+
+**P2 · 新增工程化入口与规约文档**
+- 新增 `scripts/dev/task.py`：跨平台统一任务入口（`setup` / `test` / `build` / `dev-api` / `smoke` / `eval-*` / `docker-*` / `tree`），不依赖 make 或 uv；`Makefile` 作为有 make 环境的薄包装。
+- 新增 `docs/项目目录结构.md`：三条铁律、完整目录树与职责、数据三分法表、命名约定、"新文件放哪"决策表，并**如实列出未动的结构债**（`services/agent.py` 1931 行、`views/` 15 页平铺、`api/` 未按域分组）。
+
+**顺带修复**
+- `test_agent_real_qwen_plus_plans_tools` 偶发红灯：主模型超时降级到本地小模型时，工具选择本就不确定，不应判红。改为检测到实际非主模型时 `skip` 并说明原因。A/B 对照确认该偶发**与本次重构无关**（改动前的原始单文件同样复现）。
+
+**验证**
+- `pytest backend/tests` 42 项全通过（连跑 4 轮稳定）；`npm run build` 通过；`init_db` + `seed_demo` 实跑成功且重生成固件与入库版本**零差异**（确定性）；后端重启后 `/healthz` 200、`/` 200、PCI/评估/知识库接口正常。
+- `.dockerignore` 规则以 gitignore 语义逐条模拟验证 18 个用例全通过（固件进镜像、运行时数据与密钥出镜像）；compose YAML 解析通过；`start.sh` 纯 LF。
+- **边界**：本机 Docker Desktop 未运行，镜像构建仍未实跑（与上一条记录一致）。
+
 ### 变更（2026-11-13）：项目逐字稿（口稿）同步更新，补入七大架构选型与 Docker 部署讲解
 
 - **结构重排**：口稿由六节扩为七节——开场选题 / 技术栈 / 传统功能 / 大模型功能 / 业务流程 / **部署与交付** / 提交物，全篇约 9～10 分钟，每节标注建议时长并标注对应的页面与接口。

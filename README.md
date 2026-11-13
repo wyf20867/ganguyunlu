@@ -28,49 +28,57 @@
 ## 三、目录结构
 
 ```
-d:\zhihuiyunwei
+ganguyunlu/
 ├─ backend/
 │  ├─ app/
 │  │  ├─ main.py                     # 入口：建表、日志、CORS、静态托管前端 dist、统一异常、/docs
 │  │  ├─ core/                       # config / db / deps / errors / security / logging_setup
 │  │  ├─ models/entities.py          # 15 张表 ORM
-│  │  ├─ schemas/                    # Pydantic v2 请求/响应模型
-│  │  ├─ adapters/                   # 外部模型/服务适配层（轨迹 GPX 解析等）
+│  │  ├─ schemas/                    # Pydantic v2 模型，按业务域拆分（base/auth/inspection/road/
+│  │  │                              #   knowledge/work_order/agent）；对外统一 from app.schemas import X
 │  │  ├─ services/                   # 抽取、挂接、RAG、Agent、工单、PCI、建议、导出、审计、llm
-│  │  └─ api/                        # 11 个路由模块（45 条 OpenAPI 路径）
-│  ├─ tests/test_api.py              # pytest 42 项
+│  │  ├─ api/                        # 15 个路由模块
+│  │  ├─ mcp/                        # MCP 风格协议：protocol / registry / server / client
+│  │  ├─ parsers/                    # 外部文件解析（轨迹 GPX）
+│  │  └─ resources/                  # ★ 代码资产：随代码分发的固件数据
+│  │     ├─ knowledge/               #   示例知识文档（init_db 入库输入）
+│  │     └─ perception/              #   检测 CSV（2,140 行）与演示轨迹 GPX
+│  ├─ tests/                         # pytest 42 项：conftest.py + 5 个按域拆分的测试文件
 │  └─ requirements.txt               # pip 兜底清单（日常用 uv / pyproject.toml）
 ├─ frontend/                         # 前端：Vue 3 + Vite + Pinia + Element Plus + ECharts
 │  ├─ src/
-│  │  ├─ views/                      # 9 个页面：登录、看板、工作台、路段分析、养护建议、
-│  │  │                              # 工单、知识库、Agent、系统
+│  │  ├─ views/                      # 15 个页面：登录、看板、工作台、路段分析、养护建议、
+│  │  │                              # 工单、知识库、Agent、多智能体、编排、评估、MCP、模型服务、系统
 │  │  ├─ api/                        # Axios 封装与统一错误处理
 │  │  ├─ router/ stores/ layout/     # hash 路由 + 角色守卫 / Pinia / 主布局
 │  │  ├─ components/ styles/         # 公共组件与全局样式
 │  │  └─ main.js / App.vue
 │  ├─ index.html / vite.config.js / package.json
-│  └─ dist/                          # npm run build 产物（由后端 8000 端口托管）
+│  └─ dist/                          # npm run build 产物（由后端 8011 端口托管）
+├─ eval/                             # ★ 评测资产与证据（随仓库分发）
+│  ├─ metrics/                       # eval.py：11 项指标 report.json / report_<日期>.md
+│  ├─ rag/                           # rag_eval.py：questions.json / report.json / 复核模板
+│  └─ agent/                         # Agent 链路证据 + 双链路降级证据
+├─ data/                             # ★ 纯运行时数据（整体 gitignore，可随时重建）
+│  ├─ gangu_road.db                  # SQLite 数据库（15 张表，PyCharm 可直接打开）
+│  ├─ knowledge/uploads/             # 知识库上传件
+│  ├─ perception/uploads/            # 感知附件（轨迹 / 照片）
+│  └─ exports/                       # 月报 DOCX
+├─ scripts/                          # 按职责分层（详见 docs/项目目录结构.md）
+│  ├─ setup/init_db.py               # 建表 + 账号 + 县道 + 节点 + 规范条文
+│  ├─ seed/                          # seed_common.py（共享数据底座）、seed_demo.py
+│  ├─ quality/                       # eval.py / rag_eval.py / agent_model_evidence.py /
+│  │                                 #   dual_chain_degrade_check.py / smoke_test.py
+│  └─ dev/                           # static_server.py、task.py（统一任务入口）
 ├─ docs/
 │  ├─ 道路智慧运维平台设计文档.md     # 当前设计文档（第三章已补全 RAG/Agent 详细设计）
+│  ├─ 项目目录结构.md                 # 目录职责、数据三分法、命名约定与"新文件放哪"决策表
 │  ├─ 验收记录_四阶段.md              # 对齐《学生项目验收标准》：四阶段必过项/场景/评分自评/代码索引
 │  └─ 迭代说明-项目{二,三,四}.md     # 三次迭代的新增能力、修改原因、对上一版本的影响
-├─ data/
-│  ├─ gangu_road.db                  # SQLite 数据库（15 张表，PyCharm 可直接打开；已 gitignore）
-│  ├─ knowledge/                     # 规范资料与 uploads/ 上传文件
-│  ├─ perception/                    # 检测 CSV（2,140 行）与轨迹 GPX
-│  ├─ eval/
-│  │  ├─ metrics/                    # eval.py：11 项指标 report.json / report_<日期>.md
-│  │  ├─ rag/                        # rag_eval.py：questions.json / report.json / report_<日期>.md
-│  │  └─ agent/                      # Agent 链路证据 + 双链路降级证据
-│  └─ exports/                       # 月报 DOCX
-├─ scripts/
-│  ├─ init_db.py / seed_common.py / seed_demo.py   # 建表、公共数据、演示数据
-│  ├─ smoke_test.py                  # 端到端冒烟
-│  ├─ eval.py                        # 11 项指标复算 → data/eval/metrics/
-│  ├─ rag_eval.py                    # RAG 固定评估集（27 题）→ data/eval/rag/
-│  ├─ agent_model_evidence.py        # 双链路真实运行证据 → data/eval/agent/
-│  └─ dual_chain_degrade_check.py    # 缺 key / Ollama 不可达 的独立降级验证
-├─ logs/                             # app.log（运行日志）
+├─ deliverables/                     # 交付物：01-script 逐字稿 / 02-git-log / 03-agent-flow
+├─ logs/                             # 运行时日志（已 gitignore；历史日志在 logs/archive/）
+├─ tmp/                              # 一次性调试输出（已 gitignore，随时可清）
+├─ Makefile                          # make 薄包装（真实逻辑在 scripts/dev/task.py，跨平台）
 ├─ pyproject.toml / uv.lock          # 依赖声明与版本锁（uv sync / uv run）
 ├─ .python-version                   # 固定 Python 3.14
 ├─ .env / .env.example               # 环境变量（DATABASE_URL、模型 key 等）
@@ -79,6 +87,16 @@ d:\zhihuiyunwei
 └─ README.md                         # 本文件：启动步骤、验证结果、已知问题
 ```
 
+> **数据三分法**（详见 [`docs/项目目录结构.md`](docs/项目目录结构.md)）：`data/` 放运行时产物（不入库）、`eval/` 放评测资产（入库）、`backend/app/resources/` 放随代码分发的固件数据（入库）。代码资产一律按模块路径定位，不依赖 `DATA_DIR` 环境变量。
+>
+> **统一任务入口**（无需 make，Windows / Linux / macOS 通用）：
+> ```bash
+> python scripts/dev/task.py setup   # 建库 + 灌演示数据
+> python scripts/dev/task.py test    # pytest 全量
+> python scripts/dev/task.py build   # 前端生产构建
+> python scripts/dev/task.py tree    # 打印当前目录结构
+> ```
+
 ## 四、架构与人机边界（与设计文档第三章对齐）
 
 ### 4.1 分层架构概览
@@ -86,7 +104,7 @@ d:\zhihuiyunwei
 | 层 | 代码位置 | 职责 |
 | --- | --- | --- |
 | ① 前端 | `frontend/src/`（views / api / router / stores / layout） | 表单、展示、菜单级权限；不拼 SQL、不直连模型、不持有模型密钥 |
-| ② API 层 | `backend/app/api/`（11 个路由模块） | JWT 鉴权、Pydantic v2 校验、幂等判定、错误码映射、`trace_id` 与访问日志 |
+| ② API 层 | `backend/app/api/`（15 个路由模块） | JWT 鉴权、Pydantic v2 校验、幂等判定、错误码映射、`trace_id` 与访问日志 |
 | ③ 服务层 / 编排层 | `backend/app/services/` | 业务规则、状态机、事务边界、工具级权限二次校验、模型调用与降级 |
 | ④ 数据层 | `backend/app/models/entities.py` + SQLite 单文件（15 张表） | 业务表 + `t_agent_run`/`t_agent_step`、`t_idempotency`、审核与操作日志；向量与分块同库存 `t_knowledge_chunk` |
 | ⑤ 模型层 | `backend/app/services/llm.py` 统一客户端 | RAG：本地 Ollama `qwen3:1.7b`；Agent：`qwen-plus` → Ollama → 规则规划器 |
@@ -145,7 +163,7 @@ d:\zhihuiyunwei
 
 ### 1. 数据库：SQLite 单文件（无需安装或启动任何服务）
 
-数据库就是项目里的一个文件 **`data/gangu_road.db`**（约 1.4 MB，15 张表），由 `scripts/init_db.py` 自动创建。
+数据库就是项目里的一个文件 **`data/gangu_road.db`**（约 1.4 MB，15 张表），由 `scripts/setup/init_db.py` 自动创建。
 **不需要** 安装任何数据库服务、不需要启动进程、不需要端口和密码；验收标准只固定 FastAPI，数据库由学生自选。
 
 **在 PyCharm 里直接看到数据库**（Database 工具窗口，Community 版也支持 SQLite）：
@@ -165,11 +183,17 @@ d:\zhihuiyunwei
 ```powershell
 # 在项目根目录；uv 读取 .python-version（3.14）自动选用解释器
 uv sync                                               # 按 uv.lock 创建/更新 .venv
-uv run python scripts/init_db.py                      # 创建 gangu_road.db 并建表、账号、3 条县道、443 节点、规范条文
-uv run python scripts/seed_demo.py                    # 1200 条巡查、948 明细、建议、186 工单
+uv run python scripts/setup/init_db.py                # 创建 gangu_road.db 并建表、账号、3 条县道、443 节点、规范条文
+uv run python scripts/seed/seed_demo.py               # 1200 条巡查、948 明细、建议、186 工单
 ```
 
 > 新增依赖用 `uv add <包名>`、删除用 `uv remove <包名>`；`backend/requirements.txt` 仅作 pip 兜底。
+>
+> 也可以用统一任务入口（不依赖 uv / make，Windows / Linux / macOS 通用）：
+> ```powershell
+> python scripts/dev/task.py setup   # = init_db + seed_demo
+> python scripts/dev/task.py test    # = pytest backend/tests
+> ```
 
 ### 3. 启动后端（端口 8000）
 
@@ -227,7 +251,7 @@ docker compose logs -f
 | 常用命令 | `docker compose ps` / `logs -f` / `restart` / `down`；镜像单独构建：`docker build -t ganguyunlu .` |
 
 > 容器内目录结构与本地完全一致（`/app/backend`、`/app/scripts`、`/app/frontend/dist`），因此 `config.PROJECT_ROOT` 推导出的 `web_dist`、`data_dir`、`logs` 均无需改动代码。
-> 提示：`seed_demo.py` 的感知文件固定写入 `PROJECT_ROOT/data/perception`，在容器内即 `/app/data/perception`，同样落在持久化卷中。
+> 提示：`seed_demo.py` 生成的检测 CSV 与演示轨迹属**代码资产**，固定写入 `backend/app/resources/perception/`（随代码进镜像，不落数据卷）；演示业务数据（巡查 / 病害 / 工单）仍写入 `DATA_DIR`，在容器内即 `/app/data`，落在持久化卷中。
 
 ## 六、默认账号
 
@@ -257,14 +281,14 @@ docker compose logs -f
 | 验证 | 命令 | 结果 |
 | --- | --- | --- |
 | pytest | `uv run pytest` | **42 passed**（含权限隔离、幂等、索引同步、检索权重、脱敏用例；qwen-plus/Ollama 不可用时自动 skip） |
-| 端到端冒烟 | `uv run python scripts/smoke_test.py` | **33/33 通过** |
-| RAG 固定评估 | `uv run python scripts/rag_eval.py` | 命中率 100%、有依据回答 100%、资料外处理 100% |
-| 指标实测（7.1 复算） | `uv run python scripts/eval.py --split test --metrics all --n 20` | 挂接率 99.4%、定位准确率 100%、严重度一致率 100%、字段级 F1 1.0、JSON 合法率 100%、**闭环率 91.4% 达标**、贯通时延 2.1h、系统耗时 7.0s 均达标；P95 11.74s 略超 10s 目标（如实记录）；报告见 `data/eval/metrics/report.json` |
-| Agent 模型实测 | `uv run python scripts/agent_model_evidence.py` | 6 条任务 + RAG 2 条全通过，证据见 `data/eval/agent/run_20261103_150401.json` |
-| 双链路降级 | `uv run python scripts/dual_chain_degrade_check.py` | 9/9 通过，证据见 `data/eval/agent/degrade_20261103_150302.json` |
+| 端到端冒烟 | `uv run python scripts/quality/smoke_test.py` | **33/33 通过** |
+| RAG 固定评估 | `uv run python scripts/quality/rag_eval.py` | 命中率 100%、有依据回答 100%、资料外处理 100% |
+| 指标实测（7.1 复算） | `uv run python scripts/quality/eval.py --split test --metrics all --n 20` | 挂接率 99.4%、定位准确率 100%、严重度一致率 100%、字段级 F1 1.0、JSON 合法率 100%、**闭环率 91.4% 达标**、贯通时延 2.1h、系统耗时 7.0s 均达标；P95 11.74s 略超 10s 目标（如实记录）；报告见 `eval/metrics/report.json` |
+| Agent 模型实测 | `uv run python scripts/quality/agent_model_evidence.py` | 6 条任务 + RAG 2 条全通过，证据见 `eval/agent/run_20261103_150401.json` |
+| 双链路降级 | `uv run python scripts/quality/dual_chain_degrade_check.py` | 9/9 通过，证据见 `eval/agent/degrade_20261103_150302.json` |
 | 浏览器验证 | 登录 → Agent 页 → 知识库页 | 通过（Agent 显示 `Agent: qwen-plus`+兜底，知识库显示 `RAG: ollama qwen3:1.7b`） |
 
-> **2026-11-04 调试修复（第二轮）**：LLM 抽取返回越界数值（如 `width_mm=7500`）或 `quantity=null` 会触发 Pydantic 校验 / AttributeError，导致抽取接口 500。现由 `extractor.clean_quantity()` 把非数值、负数、越界值收敛为 `null` 并写入 `manual_reasons`、置 `need_manual=true`；`inspections._build_extract_data()` 对 `ValidationError` 兜底降级规则抽取，接口稳定返回 200。同轮修复：非法 `date_from/date_to` 与非法月份（如 `2026-13`）由 500 改为 400；`attach_status=attached` 过滤此前被静默忽略；`search_knowledge_rag` 由「每条片段调一次模型」改为一次批量重排（实测 10s 超时 → 2.3s，Agent 步骤不再因工具超时降级）；路段分析路线维度 `current_pci` 不再为空；看板 `knowledge.llm_enabled` 补齐；未知接口路径返回统一响应体；前端 RAG 引用区字段名修正（`source`/`quote`）。回归用例见 `backend/tests/test_api.py` 末尾 4 条。
+> **2026-11-04 调试修复（第二轮）**：LLM 抽取返回越界数值（如 `width_mm=7500`）或 `quantity=null` 会触发 Pydantic 校验 / AttributeError，导致抽取接口 500。现由 `extractor.clean_quantity()` 把非数值、负数、越界值收敛为 `null` 并写入 `manual_reasons`、置 `need_manual=true`；`inspections._build_extract_data()` 对 `ValidationError` 兜底降级规则抽取，接口稳定返回 200。同轮修复：非法 `date_from/date_to` 与非法月份（如 `2026-13`）由 500 改为 400；`attach_status=attached` 过滤此前被静默忽略；`search_knowledge_rag` 由「每条片段调一次模型」改为一次批量重排（实测 10s 超时 → 2.3s，Agent 步骤不再因工具超时降级）；路段分析路线维度 `current_pci` 不再为空；看板 `knowledge.llm_enabled` 补齐；未知接口路径返回统一响应体；前端 RAG 引用区字段名修正（`source`/`quote`）。回归用例见 `backend/tests/` 末尾 4 条。
 
 > **2026-11-04 第三轮（对齐四阶段验收标准）**：
 > - 权限：`/agent/runs` 与 `/agent/runs/{run_no}` 此前对所有登录用户可见，现非管理员仅本人（`scope=self`），越权 403/4030；运行记录出口递归脱敏 `sk-*`/`api_key=`/`Bearer *`。
@@ -285,7 +309,7 @@ docker compose logs -f
 3. 「检索测试」输入 `沥青路面坑槽修补有哪些要求？`，查看 BM25/向量分数、来源与条文号。
 4. 「RAG 问答」同一问题，查看 Ollama 生成的带引用回答；再问 `如何办理不动产登记抵押手续？`，应显示“资料不足，已拒答”且无引用。
 5. 「资料库」上传 txt/md/pdf/docx（≤20MB），查看分块与向量元数据，重建/删除可同步索引。
-6. 「评估报告」查看 27 题固定评估结果（数据来自 `data/eval/rag/report.json`）。
+6. 「评估报告」查看 27 题固定评估结果（数据来自 `eval/rag/report.json`）。
 
 ### Agent（智能助手页面）
 
@@ -339,11 +363,11 @@ Invoke-RestMethod http://127.0.0.1:11434/api/tags
 curl "http://127.0.0.1:8000/api/v1/knowledge/model-health?deep=true" -H "Authorization: Bearer <token>"
 curl "http://127.0.0.1:8000/api/v1/agent/model-health?deep=true" -H "Authorization: Bearer <token>"
 
-# 3) 一键生成真实运行证据（qwen-plus 3+ 任务 + RAG 带引用/拒答）→ data/eval/agent/
-uv run python scripts/agent_model_evidence.py
+# 3) 一键生成真实运行证据（qwen-plus 3+ 任务 + RAG 带引用/拒答）→ eval/agent/
+uv run python scripts/quality/agent_model_evidence.py
 
 # 4) 双链路独立降级验证（需先按脚本注释起 8001/8002 两个实例）
-uv run python scripts/dual_chain_degrade_check.py
+uv run python scripts/quality/dual_chain_degrade_check.py
 ```
 
 > Ollama 若把模型放在非默认目录，启动前需 `$env:OLLAMA_MODELS='D:\ollama\models'`；否则会因默认目录权限报 `Access is denied`。
@@ -364,7 +388,7 @@ uv run python scripts/dual_chain_degrade_check.py
 4. **县道数据为模拟数据**：3 条县道、443 节点、巡查与工单由固定随机种子生成，保证可复现。
 5. **数据库选 SQLite 单文件**：验收标准只固定 FastAPI，数据库由学生选择。选 SQLite 是因为课程项目数据量小（1204 巡查 / 948 明细 / 27 分块）、单机演示，单文件免安装免服务、可直接在 PyCharm 查看与备份，重启后数据保留（F-03/C-05/C-07）；向量与业务数据同库，不引入独立向量库。换其它数据库只需改 `DATABASE_URL` 一行。
 6. **Agent 工具全部只读**：写操作（派工、完工）仍走业务接口与页面，避免 Agent 越权改数据。
-7. **评估集 27 题**：20 题可直接回答（覆盖知识库 5 本规范全部 20 条条文）、4 题同义改写、3 题资料外；评估结果由 `scripts/rag_eval.py` 生成，页面读取 JSON。
+7. **评估集 27 题**：20 题可直接回答（覆盖知识库 5 本规范全部 20 条条文）、4 题同义改写、3 题资料外；评估结果由 `scripts/quality/rag_eval.py` 生成，页面读取 JSON。
 
 ## 十一、已知问题
 
@@ -376,7 +400,7 @@ uv run python scripts/dual_chain_degrade_check.py
 - 新增模型拉取在本机受安全策略限制（`D:\ollama\models` 写入 `Access is denied`），当前使用已有 `qwen3:1.7b`；换模型只需改 `RAG_LLM_MODEL` / `AGENT_FALLBACK_MODEL`。
 - Agent 主链路 qwen-plus 依赖百炼账户余额与网络；key 失效会被识别为 `missing_key`/`error` 并自动降级，不会阻塞页面。
 - RAG 对高度口语化/错别字问题依赖同义词表，超出表内词仍可能拒答，这是“不编造”的保守取舍。
-- 工单闭环率 **91.4%**（可闭环 175 条 / 已完工带回执 160 条）；看板「近 30 天」口径 **90.9%**，两个口径均达标。演示数据由 `scripts/seed_demo.py` 的 `ensure_loop_rate()` 按 90% 目标真实写入 `finished_at` / `receipt_no` / `cost_yuan`，同时满足全量与近 30 天两个口径，并保留 15 条在途工单供现场演示完工回写；计算口径未改，数值仍由 `eval.py` 从时间戳重算。
+- 工单闭环率 **91.4%**（可闭环 175 条 / 已完工带回执 160 条）；看板「近 30 天」口径 **90.9%**，两个口径均达标。演示数据由 `scripts/seed/seed_demo.py` 的 `ensure_loop_rate()` 按 90% 目标真实写入 `finished_at` / `receipt_no` / `cost_yuan`，同时满足全量与近 30 天两个口径，并保留 15 条在途工单供现场演示完工回写；计算口径未改，数值仍由 `eval.py` 从时间戳重算。
 - P95 实测 **11.74 s，略超 10 s 目标**（20 条在线样本，本地 Ollama CPU 推理；多次复测在 10.42–11.74 s 间波动，均如实记为未达标）。此前 `eval.py` 误把响应体 dict 当 `httpx.Response` 取 `.elapsed`，导致 P95 恒为 0 的假达标；已修复并如实复算。换更快的本地模型或规则抽取链路可改善。
 - 本机 8000 端口曾被另一项目的 Docker 容器 `zhikuangyun-backend` 占用，导致请求落到错误应用（`/healthz` 404、冒烟 21 项失败）。启动前确认端口空闲；`docker start zhikuangyun-backend` 会再次冲突。
 
@@ -385,13 +409,13 @@ uv run python scripts/dual_chain_degrade_check.py
 | 验收条目 | 是否满足 | 证据 |
 | --- | --- | --- |
 | FastAPI 后端与分层结构 | 是 | `backend/app/`（api、services、models、schemas、core），`/docs` 200 |
-| 数据库与初始化数据 | 是 | `backend/app/models/entities.py`（15 张表 ORM）、`scripts/init_db.py`、`scripts/seed_demo.py`、`data/gangu_road.db`（PyCharm 可直接查看） |
+| 数据库与初始化数据 | 是 | `backend/app/models/entities.py`（15 张表 ORM）、`scripts/setup/init_db.py`、`scripts/seed/seed_demo.py`、`data/gangu_road.db`（PyCharm 可直接查看） |
 | RAG 知识库/文档解析/分块/向量检索 | 是 | `backend/app/services/knowledge.py`、上传 txt/md/pdf/docx、混合检索接口 |
 | Agent 工具编排与多步执行 | 是 | `backend/app/services/agent.py` 6 工具（含 `search_knowledge_rag`）、依赖多步、步骤落库、RBAC |
 | LLM 可配置且未配置可降级 | 是 | 双链路 `.env`；`/knowledge/model-health` 与 `/agent/model-health` 分别自检；`plan_source=llm:qwen-plus/llm:qwen3:1.7b/local`；RAG `mode=llm/extractive` |
 | 工程规范（requirements/.env/docs/日志/异常） | 是 | `backend/requirements.txt`、`.env.example`、`/docs`、`logs/app.log`、全局异常 |
-| 测试用例 | 是 | `backend/tests/test_api.py` 42 项 + 冒烟 33 项 + RAG 评估 27 题 |
-| **A-02 真实大模型参与工具选择/参数/下一步决策** | **是** | `backend/app/services/agent.py` qwen-plus function calling 循环 + 三级降级；`data/eval/agent/run_20261103_150401.json`（5 条 `llm:qwen-plus` 任务、多步依赖、viewer 拦截、工具失败、local 对比）+ `data/eval/agent/degrade_20261103_150302.json`（双链路降级独立性） |
+| 测试用例 | 是 | `backend/tests/` 42 项 + 冒烟 33 项 + RAG 评估 27 题 |
+| **A-02 真实大模型参与工具选择/参数/下一步决策** | **是** | `backend/app/services/agent.py` qwen-plus function calling 循环 + 三级降级；`eval/agent/run_20261103_150401.json`（5 条 `llm:qwen-plus` 任务、多步依赖、viewer 拦截、工具失败、local 对比）+ `eval/agent/degrade_20261103_150302.json`（双链路降级独立性） |
 | 可运行演示 | 是 | <http://127.0.0.1:8000/#/login>，浏览器已验证登录/看板/RAG/Agent |
 
 完整逐条自检见设计文档 §7.3「验收清单」与 [`docs/验收记录_四阶段.md`](docs/验收记录_四阶段.md) 第 1–4 节（按《学生项目验收标准》四阶段必过项逐条记录输入 / 预期 / 实际结果及证据）；上表为摘要。
@@ -407,4 +431,4 @@ uv run python scripts/dual_chain_degrade_check.py
 | 项目四迭代说明 | [`docs/迭代说明-项目四.md`](docs/迭代说明-项目四.md) | 综合整合：统一入口、权限、异常与幂等、部署交付、整体评估；含数据库改 SQLite 的原因与迁移办法 |
 | 版本与变更 | [`VERSION`](VERSION)、[`CHANGELOG.md`](CHANGELOG.md) | v1.0.0；git tag 同名，可定位提交号 |
 | 验收自检表 | [`docs/道路智慧运维平台设计文档.md`](docs/道路智慧运维平台设计文档.md) §7.3、[`docs/验收记录_四阶段.md`](docs/验收记录_四阶段.md) 第 1–4 节、本 README 第十二节 | 逐条清单 / 实测核验 / 摘要 |
-| 证据 JSON | `data/eval/agent/run_20261103_150401.json`、`data/eval/agent/degrade_20261103_150302.json`、`data/eval/rag/report.json`、`data/eval/metrics/report.json` | Agent 实测 / 双链路降级 / RAG 评估 / 11 项指标复算 |
+| 证据 JSON | `eval/agent/run_20261103_150401.json`、`eval/agent/degrade_20261103_150302.json`、`eval/rag/report.json`、`eval/metrics/report.json` | Agent 实测 / 双链路降级 / RAG 评估 / 11 项指标复算 |
