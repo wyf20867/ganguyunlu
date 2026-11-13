@@ -2,6 +2,16 @@
 
 ## [未发布]
 
+### 变更（2026-11-13）：项目逐字稿（口稿）同步更新，补入七大架构选型与 Docker 部署讲解
+
+- **结构重排**：口稿由六节扩为七节——开场选题 / 技术栈 / 传统功能 / 大模型功能 / 业务流程 / **部署与交付** / 提交物，全篇约 9～10 分钟，每节标注建议时长并标注对应的页面与接口。
+- **新增 4.5「智能体架构选型：七大经典架构」**：给出可直接照读的七种架构逐条话术（Single / ReAct / Plan & Execute / Orchestrator + Workers / Router + Skills / Blackboard / Graph，按复杂度递增），标注落地状态 3 已落地 / 2 部分借鉴 / 2 未采用，并把七种与编排页「本项目对应关系 / 代码证据 / 选型理由」三行卡片对应上；口径与 `OrchestrationView.vue` 的 `ARCHITECTURES` 数组逐条一致。
+- **4.4 补 MCP 工具调试页演示话术**：点工具自动按 inputSchema 填全参数、中文名 + 英文名双行展示、「参数说明（中文）」面板，并说明 `search_knowledge` 的 `query` 漏标 required 致「参数不能为空」的根因与修复。
+- **新增第六节「部署与交付」**：讲清一键容器化命令（`cp .env.example .env` + `docker compose up -d --build`，访问 8012）、三个设计要点（前后端合一单容器、nginx 关闭 proxy_buffering 保 SSE 逐事件下发、端口避让 8000/8011/8080），凭据全部经 `.env` 注入且数据落命名卷，并**如实标注镜像未实跑的验证边界**。
+- **修正过期信息**：git 日志路径由不存在的 `docs/git提交日志.txt` 更正为 `提交材料/02-git日志/git-log.md` + `git-log-简表.md`，提交次数由 9 次更新为 22 次；补回「智能体流程图」为交付物之一。
+- **答辩追问由 4 条扩为 7 条**：新增「为什么选 ReAct」「Docker 镜像是否验证过」「为什么用 8012 端口」三问。
+- **提交材料清单**：逐字稿条目描述同步更新（七节结构 + 七大架构 + Docker 部署）。
+
 ### 新增（2026-11-13）：Docker 容器化部署（前后端合一镜像 + compose 一键启动）
 
 - **新增文件**：根目录 `Dockerfile`、`docker-compose.yml`、`nginx.docker.conf`、`start.sh`、`.dockerignore`。
