@@ -1,6 +1,6 @@
 # 甘谷云路 · Git 提交日志（简表）
 
-> 仓库：`https://gitee.com/W_____W/ganguyunlu.git`（分支 `main`），记录 **21 次提交**（导出时刻的仓库状态）；本文件自身的提交为第 22 次，未列入下表。
+> 仓库：`https://gitee.com/W_____W/ganguyunlu.git`（分支 `main`），记录 **29 次提交**（导出时刻的仓库状态）；本文件自身的提交为第 30 次，未列入下表。
 > 完整版（含逐文件增删行数）见同目录 `git-log.md`。
 
 ---
@@ -28,6 +28,14 @@
 | 19 | `bbb2bb6` | 2026-11-13 16:25 | docs: 补充 Docker 部署文档（README 启动步骤 / CHANGELOG / 提交材料清单） |
 | 20 | `03d94c2` | 2026-11-13 16:26 | docs: 更新 git 提交日志（纳入 Docker 容器化部署相关提交，共 18 次提交） |
 | 21 | `bb12b29` | 2026-11-13 16:32 | docs(口稿): 逐字稿同步更新，补入七大架构选型讲解与 Docker 部署章节 |
+| 22 | `7da86f2` | 2026-11-13 16:33 | docs: 更新 git 提交日志（纳入口稿更新与 Docker 部署相关提交，共 22 次提交） |
+| 23 | `58b2128` | 2026-11-13 17:16 | refactor(data): 数据三分法 —— 固件资产归位、评测资产独立、与 DATA_DIR 解耦 |
+| 24 | `bc5bdca` | 2026-11-13 17:16 | refactor(scripts): scripts 按职责分层为 setup / seed / quality / dev |
+| 25 | `0a878df` | 2026-11-13 17:17 | refactor(backend): schemas 按业务域拆分 + adapters 改名为 parsers + 测试按域拆分 |
+| 26 | `112c226` | 2026-11-13 17:17 | chore(repo): 清理运行时残留、修正忽略边界、交付物目录英文化 |
+| 27 | `17e2d33` | 2026-11-13 17:17 | docs: 新增目录结构规约与统一任务入口，同步全部路径引用 |
+| 28 | `e7826b8` | 2026-11-13 17:17 | chore(backend): 移除 adapters/ 旧路径（内容已迁至 parsers/） |
+| 29 | `d33d9d1` | 2026-11-13 17:18 | docs(口稿): 提交次数对齐为 30 次，并补入「目录结构规约」交付项 |
 
 ## 一句话版本（可直接粘贴到提交说明）
 
@@ -53,4 +61,12 @@
 19. [bbb2bb6] docs: 补充 Docker 部署文档（README 启动步骤 / CHANGELOG / 提交材料清单）
 20. [03d94c2] docs: 更新 git 提交日志（纳入 Docker 容器化部署相关提交，共 18 次提交）
 21. [bb12b29] docs(口稿): 逐字稿同步更新，补入七大架构选型讲解与 Docker 部署章节
+22. [7da86f2] docs: 更新 git 提交日志（纳入口稿更新与 Docker 部署相关提交，共 22 次提交）
+23. [58b2128] refactor(data): 数据三分法 —— 固件资产归位、评测资产独立、与 DATA_DIR 解耦
+24. [bc5bdca] refactor(scripts): scripts 按职责分层为 setup / seed / quality / dev
+25. [0a878df] refactor(backend): schemas 按业务域拆分 + adapters 改名为 parsers + 测试按域拆分
+26. [112c226] chore(repo): 清理运行时残留、修正忽略边界、交付物目录英文化
+27. [17e2d33] docs: 新增目录结构规约与统一任务入口，同步全部路径引用
+28. [e7826b8] chore(backend): 移除 adapters/ 旧路径（内容已迁至 parsers/）
+29. [d33d9d1] docs(口稿): 提交次数对齐为 30 次，并补入「目录结构规约」交付项
 ```
