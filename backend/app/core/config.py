@@ -70,9 +70,15 @@ class Settings:
     app_env: str = os.getenv("APP_ENV", "dev")
     api_prefix: str = "/api/v1"
     project_root: Path = PROJECT_ROOT
+    # 运行时数据目录：数据库、上传件、导出件，全部可由环境变量重定向（容器内指向命名卷）
     data_dir: Path = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT / "data")))
     log_dir: Path = Path(os.getenv("LOG_DIR", str(PROJECT_ROOT / "logs")))
     web_dist: Path = PROJECT_ROOT / "frontend" / "dist"
+    # 随代码走的静态资源（固件数据）：检测 CSV、演示轨迹 GPX。
+    # 按模块路径定位而非 data_dir —— 这些是代码资产，改 DATA_DIR 不应让它们"消失"。
+    resources_dir: Path = Path(__file__).resolve().parents[1] / "resources"
+    # 评测资产与证据（题集、报告、实测 JSON）：随仓库分发，页面「评估报告」直接读取
+    eval_dir: Path = Path(os.getenv("EVAL_DIR", str(PROJECT_ROOT / "eval")))
 
     # ---- 数据库 ----
     database_url: str = os.getenv(

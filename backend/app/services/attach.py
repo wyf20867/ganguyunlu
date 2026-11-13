@@ -11,7 +11,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.adapters.track_gpx import nearest_offset, parse_gpx
+from app.parsers.track_gpx import nearest_offset, parse_gpx
 from app.core.config import settings
 from app.models.entities import RouteElement
 from app.services.common import m_to_stk, stk_to_m
@@ -57,14 +57,15 @@ def attach(db: Session, route_code: str, stk: str | None, track_file: str | None
     offset = 0.0
     track_points: list[dict] = []
     if track_file:
-        # 兼容两处：新上传的轨迹在 perception/uploads/，历史演示数据在 perception/ 根目录
+        # 兼容两处：新上传的轨迹在 perception/uploads/（运行时），
+        # 历史演示轨迹是随代码分发的固件数据，在 backend/app/resources/perception/。
         safe = Path(track_file).name
         if not safe.lower().endswith(".gpx"):
             safe = ""
         path = None
         if safe:
             uploads = settings.data_dir / "perception" / "uploads" / safe
-            legacy = settings.data_dir / "perception" / safe
+            legacy = settings.resources_dir / "perception" / safe
             path = uploads if uploads.is_file() else (legacy if legacy.is_file() else None)
         if path:
             track_points = parse_gpx(path)

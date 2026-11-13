@@ -79,7 +79,7 @@ def pci_trend(
             "route_overviews": overviews,
             "elements": elements,
             "notes": [
-                "PCI 趋势来自 data/perception/detection_2025.csv（5 期检测样例，428 单元 × 5 = 2140 行）",
+                "PCI 趋势来自 backend/app/resources/perception/detection_2025.csv（5 期检测样例，428 单元 × 5 = 2140 行）",
                 "病害 Top3 来自已确认巡查明细（t_inspection_item），按记录数统计",
             ],
         },

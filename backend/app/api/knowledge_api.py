@@ -313,7 +313,8 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
 
 @router.get("/eval", summary="固定评估问题集结果")
 def eval_result(user: User = Depends(get_current_user)):
-    path = settings.data_dir / "eval" / "rag" / "report.json"
+    # 评测资产随仓库分发（顶层 eval/），与运行时 data_dir 无关
+    path = settings.eval_dir / "rag" / "report.json"
     if not path.exists():
-        return {"code": 0, "message": "ok", "data": {"available": False, "note": "尚未运行 scripts/rag_eval.py"}}
+        return {"code": 0, "message": "ok", "data": {"available": False, "note": "尚未运行 scripts/quality/rag_eval.py"}}
     return {"code": 0, "message": "ok", "data": {"available": True, **json.loads(path.read_text("utf-8"))}}

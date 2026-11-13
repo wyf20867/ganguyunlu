@@ -123,11 +123,14 @@ def _record_photos(record_id: str) -> list[str]:
 
 
 def _resolve_track_path(track_file: str) -> Path | None:
-    """轨迹文件定位：先查 uploads/（新上传），再查 perception/（历史演示数据）。"""
+    """轨迹文件定位：先查 uploads/（新上传，运行时），再查固件资源（历史演示轨迹）。"""
     safe = _safe_name(track_file)
     if not safe or not safe.lower().endswith(".gpx"):
         return None
-    for candidate in (_perception_uploads() / safe, settings.data_dir / "perception" / safe):
+    for candidate in (
+        _perception_uploads() / safe,
+        settings.resources_dir / "perception" / safe,
+    ):
         if candidate.is_file():
             return candidate
     return None

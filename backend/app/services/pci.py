@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import csv
 from collections import Counter
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,7 +10,9 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.entities import InspectionItem, InspectionRecord, Route, RouteElement
 
-_CSV_PATH = settings.data_dir / "perception" / "detection_2025.csv"
+# 检测 CSV 是随代码分发的固件数据（backend/app/resources/），不是运行时产物：
+# 路径按模块定位，与 DATA_DIR 无关，改数据目录不会让它消失。
+_CSV_PATH = settings.resources_dir / "perception" / "detection_2025.csv"
 _cache: dict = {"mtime": None, "rows": []}
 
 
