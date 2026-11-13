@@ -1,0 +1,45 @@
+# 甘谷云路 · 道路智慧运维平台 —— 一键容器化部署
+#
+# 用法（项目根目录）：
+#   cp .env.example .env      # 首次部署：复制并按需填写密钥（.env 不入库、不进镜像）
+#   docker compose up -d --build
+#   docker compose logs -f    # 查看启动日志（首次启动会建库 + 灌演示数据）
+#
+# 访问：http://127.0.0.1:8012
+#
+# 端口说明：宿主机侧刻意用 8012 而非 8000/8011/8080 —— 本机智矿云容器占用 8000/8080，
+# 甘谷云路本地后端实例占用 8000/8011，避免多项目互相抢占端口导致请求落到错误应用
+# （该项目历史上踩过同样的坑）。
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ganguyunlu:latest
+    container_name: ganguyunlu
+    ports:
+      - "8012:80"
+    # 凭据一律从根目录 .env 读取（已 .gitignore / .dockerignore 排除，不入库、不进镜像）
+    env_file:
+      - .env
+    # 容器专用运行参数，不含凭据；优先级高于 env_file
+    environment:
+      - DATABASE_URL=sqlite:////app/data/gangu_road.db
+      - DATA_DIR=/app/data
+      - LOG_DIR=/app/logs
+      - PYTHONUNBUFFERED=1
+    volumes:
+      # SQLite 单文件与导出目录持久化在命名卷，容器重建不丢数据
+      - app-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      # 冷启动需建表 + 灌 1,200 条巡查与 186 条工单，宽限期给足
+      start_period: 90s
+    restart: unless-stopped
+
+volumes:
+  app-data:
