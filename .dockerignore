@@ -21,6 +21,9 @@ backend/tests
 .gitignore
 logs
 docs
-提交材料
+deliverables
 .DS_Store
 *.md
+
+# 例外：随代码分发的固件资产必须进镜像（示例知识文档是 init_db 的输入）
+!backend/app/resources/**/*.md
