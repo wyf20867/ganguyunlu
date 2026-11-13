@@ -2,6 +2,18 @@
 
 ## [未发布]
 
+### 新增（2026-11-13）：Docker 容器化部署（前后端合一镜像 + compose 一键启动）
+
+- **新增文件**：根目录 `Dockerfile`、`docker-compose.yml`、`nginx.docker.conf`、`start.sh`、`.dockerignore`。
+- **镜像结构**：Stage 1 用 `node:20-alpine` + `npm ci` 构建前端（lock 已同步，可复现）；Stage 2 用 `python:3.14-slim` 承载后端 uvicorn 与 nginx，容器对外只暴露 80。
+- **合一而非两容器**：后端 `main.py` 已把 `frontend/dist` 挂载到 `/`（`StaticFiles, html=True`），前端 axios `baseURL` 为相对路径 `/api/v1`，故单容器即可完整提供 Web 应用，省掉跨容器 DNS 解析与双 healthcheck 依赖。
+- **反代**：`nginx.docker.conf` 中 `/` 托管前端静态产物并做单页回退，`/api/` 反代同容器 `127.0.0.1:8000`；**关闭 proxy_buffering** 以保证 SSE 流式问答（ask-agent / ask-online）逐事件下发，连接/读取超时分别 3s / 300s。
+- **数据与凭据**：SQLite 单文件与感知文件持久化在命名卷 `app-data:/app/data`；全部凭据由根目录 `.env` 经 `env_file` 注入，镜像内不含密钥，容器专用参数（`DATABASE_URL`/`DATA_DIR`/`LOG_DIR`）在 `environment` 中覆盖且优先级更高。
+- **端口**：宿主机 **8012** → 容器 80，刻意避开 8000/8011/8080（智矿云容器占用 8000/8080，本项目本地后端实例占用 8000/8011；该项目历史上曾因端口冲突导致请求落到另一项目）。
+- **启动脚本**：`start.sh` 依次执行 `init_db.py`（建表 + 6 账号 + 3 县道 + 443 节点 + 20 条规范条文）、`seed_demo.py`（1,200 条巡查 / 948 条病害 / 186 条工单），二者均幂等，已存在则跳过；随后拉起 uvicorn 与 nginx。
+- **验证**：本机 Docker Desktop 未运行，**镜像构建与容器启动未能实跑**；已做等效验证——以容器同等环境变量（`PYTHONPATH`/`DATA_DIR`/`LOG_DIR`/`DATABASE_URL`）实跑 `init_db` + `seed_demo` 全部成功，并经 TestClient 确认 `/healthz` 200（数据库正常）、`/` 返回前端 index.html、`/api/v1/*` 鉴权正常（401 → 登录后 200）；`start.sh` 已确认为纯 LF 换行，compose YAML 解析通过。
+- **文档**：README 第五章新增「5. Docker 一键部署」小节（命令、镜像结构、端口、数据、凭据、常用命令）；`提交材料/提交材料清单.md` 源代码交付段补一键容器化路径。
+
 ### 变更（2026-11-13）：智能体编排页新增「七大智能体架构 · 选型对照」
 
 - **七大架构**：编排页在 3 步执行图与流程配置下方新增「七大智能体架构 · 选型对照」区块，完整收录七种经典智能体架构——Single Agent（单智能体）、ReAct（推理 - 行动循环）、Plan & Execute（规划 - 执行分离）、Orchestrator + Workers（协调者 - 专业工人）、Router + Skills（路由 - 技能）、Blackboard（共享黑板）、Graph / Workflow Engine（图工作流引擎），按复杂度递增排列。

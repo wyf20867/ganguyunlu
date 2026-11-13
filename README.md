@@ -200,6 +200,35 @@ npm run dev
 # 注意：Vite 默认只监听 IPv6 ::1，127.0.0.1:5173 连不上，请用 localhost
 ```
 
+### 5. Docker 一键部署（可选，与本地运行等价的容器化交付）
+
+项目提供前后端合一的容器镜像，一条命令即可完成「建库 → 灌演示数据 → 起后端 → 起前端」全流程，评审环境无需安装 Python / Node。
+
+```bash
+# 1) 准备凭据（.env 不入库、不进镜像；不配也能起，只是大模型链路不可用）
+cp .env.example .env
+
+# 2) 构建并后台启动
+docker compose up -d --build
+
+# 3) 查看启动日志（首次启动会建库 + 灌 1,200 条巡查与 186 条工单，约需 30 秒）
+docker compose logs -f
+```
+
+访问 <http://127.0.0.1:8012>，账号同「六、默认账号」（admin / admin12345）。
+
+| 说明 | 内容 |
+| --- | --- |
+| 镜像 | `Dockerfile`（根目录）：Stage 1 用 `node:20-alpine` 构建前端，Stage 2 用 `python:3.14-slim` 承载后端 + nginx |
+| 端口 | 宿主机 **8012** → 容器 80。刻意避开 8000/8011/8080：智矿云容器占用 8000/8080，本项目本地后端实例占用 8000/8011；本项目历史上曾因端口冲突导致请求落到错误应用 |
+| 数据 | SQLite 单文件落命名卷 `app-data:/app/data`，容器重建不丢数据；`docker compose down -v` 才会连同演示数据一并清除 |
+| 反代 | `nginx.docker.conf`：`/` 托管前端静态产物（单页回退），`/api/` 反代同容器 uvicorn，**已关闭缓冲**以保证 SSE 流式问答逐事件下发 |
+| 凭据 | 全部由根目录 `.env` 注入（`env_file`），镜像内不含任何密钥；容器专用参数（`DATABASE_URL`/`DATA_DIR`/`LOG_DIR`）在 compose 的 `environment` 中覆盖，优先级高于 `env_file` |
+| 常用命令 | `docker compose ps` / `logs -f` / `restart` / `down`；镜像单独构建：`docker build -t ganguyunlu .` |
+
+> 容器内目录结构与本地完全一致（`/app/backend`、`/app/scripts`、`/app/frontend/dist`），因此 `config.PROJECT_ROOT` 推导出的 `web_dist`、`data_dir`、`logs` 均无需改动代码。
+> 提示：`seed_demo.py` 的感知文件固定写入 `PROJECT_ROOT/data/perception`，在容器内即 `/app/data/perception`，同样落在持久化卷中。
+
 ## 六、默认账号
 
 | 用户名 | 密码 | 角色 | 说明 |
