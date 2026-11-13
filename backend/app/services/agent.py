@@ -685,7 +685,7 @@ TOOLS: dict[str, dict] = {
 # 给模型看的 JSON Schema：类型/范围写清楚，模型才能生成可直接执行、可校验的参数
 _PARAM_SCHEMAS: dict[str, dict] = {
     "search_knowledge": {
-        "query": {"type": "string", "description": "检索关键词或问题，建议包含病害类型与处置动作"},
+        "query": {"type": "string", "description": "检索关键词或问题，建议包含病害类型与处置动作", "required": True},
         "distress_type": {
             "type": "string",
             "description": "可选病害类型",
@@ -694,7 +694,7 @@ _PARAM_SCHEMAS: dict[str, dict] = {
         "top_k": {"type": "integer", "description": "返回条数，默认 5", "minimum": 1, "maximum": 10},
     },
     "search_knowledge_rag": {
-        "query": {"type": "string", "description": "检索关键词或问题，建议包含病害类型与处置动作"},
+        "query": {"type": "string", "description": "检索关键词或问题，建议包含病害类型与处置动作", "required": True},
         "distress_type": {
             "type": "string",
             "description": "可选病害类型",

@@ -15,13 +15,29 @@ from app.mcp.protocol import openai_schemas_to_mcp
 from app.services.agent import TOOLS, _tool_specs_for_llm
 
 
+# 工具中文展示名：前端工具列表与参数说明统一用中文呈现（MCP 协议 name 仍为英文，保持不变）
+TOOL_TITLES: dict[str, str] = {
+    "search_knowledge": "检索知识库",
+    "search_knowledge_rag": "检索知识库（RAG 增强）",
+    "query_route_health": "查询县道路况",
+    "query_inspections": "查询巡查记录",
+    "get_element_detail": "查询路段单元详情",
+    "calculate_metrics": "计算运营指标",
+    "query_weather": "查询天气预报",
+    "query_weather_alert": "查询天气预警",
+    "query_rain_nowcast": "查询分钟级降水",
+    "web_search": "联网搜索",
+}
+
+
 def build_tools(role: str | None = None) -> list[dict]:
     """按角色生成 MCP Tool 清单。
 
     role=None 时返回全部 10 个工具（用于 /mcp/meta 静态清单与能力计数）；
     传入 admin/technician/approver/viewer 时只返回该角色有权调用的工具
     （`_tool_specs_for_llm` 内部已按 TOOLS[name]["roles"] 裁剪）。
-    每个 Tool 额外附加 `roles` 字段，便于前端展示「哪些角色可用」。
+    每个 Tool 额外附加 `roles` 字段，便于前端展示「哪些角色可用」；
+    并附加 `title`（中文展示名），供前端按角色显示中文名称。
     """
     specs = _tool_specs_for_llm(role)
     tools = openai_schemas_to_mcp(specs)
@@ -29,6 +45,7 @@ def build_tools(role: str | None = None) -> list[dict]:
         name = tool.get("name")
         meta = TOOLS.get(name) or {}
         tool["roles"] = sorted(meta.get("roles") or [])
+        tool["title"] = TOOL_TITLES.get(name, name)
     return tools
 
 

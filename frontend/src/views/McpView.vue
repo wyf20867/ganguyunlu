@@ -53,17 +53,18 @@
           <div class="pane-intro">
             <code>tools/list</code> 运行时按当前角色发现的 {{ meta.tools?.length || 0 }} 个工具，
             schema 由 <code>app.services.agent.TOOLS</code> 生成；
-            点左侧工具会按 <code>inputSchema</code> 自动填入最小合法参数（只含必填项），也可点「填入示例」恢复，
-            再执行 <code>tools/call</code>，右侧显示完整 JSON-RPC 握手帧。
+            点左侧任意工具即按其 <code>inputSchema</code> 自动填入示例参数（含必填项与常用可选项，已用中文标注），
+            也可点「填入示例」重新填充，再执行 <code>tools/call</code>，右侧显示完整 JSON-RPC 握手帧。
           </div>
           <div class="tool-layout">
             <div class="tool-list">
               <div v-for="t in meta.tools" :key="t.name" class="tool-item" :class="{ active: invokeTool === t.name }"
                    @click="selectTool(t)">
-                <div class="tool-name">{{ t.name }}</div>
+                <div class="tool-name">{{ t.title || t.name }}</div>
+                <div class="tool-name-en muted">{{ t.name }}</div>
                 <div class="tool-desc">{{ t.description }}</div>
                 <div class="tool-roles muted">可见角色：{{ (t.roles || []).join(' / ') || '全部' }}</div>
-                <el-tag size="small" effect="plain" type="info">readOnlyHint</el-tag>
+                <el-tag size="small" effect="plain" type="info">只读 readOnlyHint</el-tag>
               </div>
             </div>
             <div class="tool-play">
@@ -72,6 +73,16 @@
                 <el-button link type="primary" size="small" @click="fillToolArgs">填入示例</el-button>
               </div>
               <el-input v-model="invokeArgs" type="textarea" :rows="4" spellcheck="false" />
+              <div class="conf-label">参数说明（中文）</div>
+              <div class="param-legend">
+                <div v-for="p in toolParams" :key="p.key" class="param-row">
+                  <code class="param-key">{{ p.key }}</code>
+                  <el-tag size="small" :type="p.required ? 'danger' : 'info'" effect="plain">{{ p.required ? '必填' : '可选' }}</el-tag>
+                  <span class="param-desc">{{ p.desc }}</span>
+                  <span v-if="p.enum" class="param-enum">枚举：{{ p.enum.join(' / ') }}</span>
+                </div>
+                <div v-if="!toolParams.length" class="muted">该工具无参数。</div>
+              </div>
               <div class="conf-label">传输方式</div>
               <el-select v-model="invokeTransport" size="small" class="transport-select">
                 <el-option label="inprocess 进程内" value="inprocess" />
@@ -344,7 +355,8 @@ function buildToolArgs(name) {
   const schema = t?.inputSchema || {}
   const props = schema.properties || {}
   const args = {}
-  for (const key of schema.required || []) args[key] = sampleToolArg(key, props[key])
+  // 自动填充该工具的全部参数（必填 + 常用可选），点开即可直接调用或微调
+  for (const key of Object.keys(props)) args[key] = sampleToolArg(key, props[key])
   return JSON.stringify(args, null, 2)
 }
 function selectTool(t) {
@@ -363,6 +375,23 @@ const agentAnswer = ref('')
 const agentRunning = ref(false)
 
 const capabilityNames = computed(() => Object.keys(status.value.capabilities || {}))
+
+// 当前选中工具的 inputSchema：用于渲染中文参数说明（字段含义 / 必填 / 枚举）
+const currentTool = computed(() =>
+  (meta.value.tools || []).find(t => t.name === invokeTool.value) || null
+)
+const toolParams = computed(() => {
+  const schema = currentTool.value?.inputSchema || {}
+  const props = schema.properties || {}
+  const required = new Set(schema.required || [])
+  return Object.entries(props).map(([key, spec]) => ({
+    key,
+    desc: spec?.description || '',
+    type: spec?.type || 'string',
+    required: required.has(key),
+    enum: spec?.enum || null,
+  }))
+})
 
 function brief(message) {
   try {
@@ -542,10 +571,17 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; backgr
 .tool-item:hover, .res-item:hover { border-color: #85b7eb; }
 .tool-item.active, .res-item.active { border-color: #4f7cff; background: #f8faff; }
 .tool-name { font-size: 13px; font-weight: 600; color: #285c88; }
+.tool-name-en { font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; margin-top: -2px; color: #9aa6b2; }
 .tool-desc { font-size: 11.5px; color: var(--zk-text-2); line-height: 1.6; margin: 4px 0 6px; }
 .tool-roles { font-size: 11px; line-height: 1.5; margin-bottom: 6px; }
 .conf-label { font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
 .args-label { display: flex; align-items: center; justify-content: space-between; }
+.param-legend { border: 1px solid var(--zk-border); border-radius: 8px; padding: 8px 10px; background: #fafbfd; margin-bottom: 4px; }
+.param-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px dashed #eef1f5; font-size: 11.5px; line-height: 1.5; }
+.param-row:last-child { border-bottom: 0; }
+.param-key { background: #eef4ff; color: #285c88; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+.param-desc { color: var(--zk-text-2); }
+.param-enum { color: var(--zk-text-3); font-size: 10.5px; width: 100%; padding-left: 2px; }
 .conf-tip { font-size: 11.5px; color: var(--zk-text-3); margin: 6px 0 10px; }
 .transport-select { width: 100%; margin-bottom: 4px; }
 .result-box { margin-top: 14px; border: 1px solid #d9e6ff; background: #f8faff; border-radius: 8px; padding: 12px; }
