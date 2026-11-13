@@ -53,7 +53,9 @@ ENV PYTHONPATH=/app/backend \
 
 COPY nginx.docker.conf /etc/nginx/conf.d/default.conf
 COPY start.sh /start.sh
-RUN chmod +x /start.sh
+# 兜底：即使构建上下文里混入 CRLF 也先归一化为 LF，避免容器内 sh 解析失败
+RUN sed -i 's/\r$//' /start.sh nginx.docker.conf \
+ && chmod +x /start.sh
 
 EXPOSE 80
 CMD ["/start.sh"]

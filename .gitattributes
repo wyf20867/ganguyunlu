@@ -1,0 +1,19 @@
+# 强制以 LF 换行存储与检出的文件
+#
+# 背景：本机 git core.autocrlf=true，Windows 检出时会把 LF 转成 CRLF。
+# start.sh 若以 CRLF 进入镜像，容器内 sh 会报 "\r: command not found"；
+# Dockerfile / compose / nginx 配置的 CRLF 同样可能引发解析异常。
+# 故对容器相关文件强制 eol=lf，从根因上保证跨平台一致。
+*.sh text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+docker-compose.yml text eol=lf
+*.conf text eol=lf
+
+# 文本文件统一按文本处理，避免行尾转换污染差异
+*.py text
+*.js text
+*.vue text
+*.md text
+*.json text
+*.yml text
