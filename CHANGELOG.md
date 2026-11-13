@@ -2,6 +2,22 @@
 
 ## [未发布]
 
+### 变更（2026-11-13）：智能体编排页新增「七大智能体架构 · 选型对照」
+
+- **七大架构**：编排页在 3 步执行图与流程配置下方新增「七大智能体架构 · 选型对照」区块，完整收录七种经典智能体架构——Single Agent（单智能体）、ReAct（推理 - 行动循环）、Plan & Execute（规划 - 执行分离）、Orchestrator + Workers（协调者 - 专业工人）、Router + Skills（路由 - 技能）、Blackboard（共享黑板）、Graph / Workflow Engine（图工作流引擎），按复杂度递增排列。
+- **可点选讲解**：每张架构卡标注落地状态（已落地 / 部分借鉴 / 未采用，统计条显示 3 / 2 / 2），点击任意卡展开「本项目对应关系」——落地情况、代码证据、选型理由三行，便于答辩逐条对照。
+- **证据取自真实实现**：代码证据精确到 `services/agent.py:_run_agent_loop` / `run_agent`（ReAct 主链路）、`services/multi_agent.py:WORKER_ROLES` / `blackboard` / `depends_on`（协调者与共享黑板）、`mcp/registry.py:TOOLS` / `TOOL_SCHEMAS`（路由与工具选型）。
+- **口径对齐智矿云**：本项目主链路为 ReAct（模型自主选工具 + 多步回灌），扩展能力为 Orchestrator + Workers 与 Blackboard；Single / Plan & Execute / Router / Graph 只作对照、不堆叠实现，避免为展示而堆功能；页面底部说明条明确「本页是流程配置与架构选型说明，上方执行图为固定链路示意，不是可拖拽的图编排引擎」。
+- **验证**：`npm run build` 通过。
+
+### 调整（2026-11-13）：MCP 工具调试页参数填充与中文展示
+
+- **参数自动填充**：点左侧任意工具即按其 `inputSchema` 自动填入该工具的**全部**参数（必填 + 常用可选），不再只填必填项——原先只填 required 时其余字段留空，调用报「参数 query 不能为空」。
+- **中文展示**：`mcp/registry.py` 新增 `TOOL_TITLES`（10 个工具的中文名），`build_tools` 随工具返回 `title` 字段，MCP 协议 `name` 仍为英文不变；工具列表改为「中文名 + 英文名」双行展示，`readOnlyHint` 标签改为「只读 readOnlyHint」。
+- **参数说明面板**：新增「参数说明（中文）」区，逐条列出字段名、必填 / 可选、中文含义与枚举取值，界面能用中文处一律用中文。
+- **后端修正**：`services/agent.py` 的 `_PARAM_SCHEMAS` 为 `search_knowledge` / `search_knowledge_rag` 的 `query` 补 `required: True`（运行期本就必填，schema 缺标是前端填参不全的根因）。
+- **验证**：pytest 42 项通过；`npm run build` 通过；`build_tools` 实跑确认 10 个工具均带中文 title、`search_knowledge` 等 `required=['query']`。
+
 ### 调整（2026-11-06）：评估运行时间列缩短 + 运行详情增加「机器规则」明细
 
 - **时间格式**：运行记录 / 对比卡 / 历史抽屉的时间统一显示到分钟（同年 `MM-DD HH:mm`，跨年带年份），不再展示 `2026-11-06T20:19:30.339936` 这类完整 ISO 串。
