@@ -2,7 +2,7 @@
   <div class="page" v-loading="loading">
     <PageHead title="路段分析" sub="500 m 路段单元 + 桥涵/边坡节点统一编码，PCI 趋势与病害 Top3 均来自检测 CSV 与已确认明细。">
       <el-radio-group v-model="routeCode" size="small" @change="load">
-        <el-radio-button v-for="r in routes" :key="r.route_code" :label="r.route_code">{{ r.route_code }}</el-radio-button>
+        <el-radio-button v-for="r in routes" :key="r.route_code" :label="r.route_code">{{ r.route_code }} {{ r.route_name || '' }}</el-radio-button>
       </el-radio-group>
     </PageHead>
 
@@ -70,6 +70,9 @@
 
     <div class="card card-pad unit-card">
       <div class="toolbar">
+        <el-select v-model="routeCode" size="small" style="width: 200px" @change="load">
+          <el-option v-for="r in routes" :key="r.route_code" :value="r.route_code" :label="`${r.route_code} ${r.route_name || ''}`" />
+        </el-select>
         <el-select v-model="filterType" size="small" placeholder="构件类型" clearable style="width: 140px">
           <el-option label="路段单元" value="PAVEMENT" />
           <el-option label="桥梁" value="BRIDGE" />
@@ -125,8 +128,12 @@
           <span v-if="!selected.top_distress?.length" class="muted">暂无已确认病害</span>
         </div>
         <div class="drawer-section">历史病害明细</div>
-        <el-table :data="history.items" size="small" max-height="220">
-          <el-table-column prop="record_id" label="巡查记录" width="150" show-overflow-tooltip />
+        <el-table :data="history.items" size="small" max-height="220" empty-text="暂无历史病害">
+          <el-table-column prop="record_id" label="巡查记录" width="150" show-overflow-tooltip>
+            <template #default="{ row }">
+              <el-link type="primary" :underline="false" @click="openRecord(row.record_id)">{{ row.record_id }}</el-link>
+            </template>
+          </el-table-column>
           <el-table-column prop="distress_type" label="类型" width="88" />
           <el-table-column prop="severity" label="严重度" width="76">
             <template #default="{ row }"><StatusTag :value="row.severity" kind="severity" /></template>
@@ -136,7 +143,11 @@
         </el-table>
         <div class="drawer-section">关联工单</div>
         <el-table :data="history.work_orders" size="small" empty-text="暂无工单">
-          <el-table-column prop="order_no" label="工单号" min-width="150" />
+          <el-table-column prop="order_no" label="工单号" min-width="150">
+            <template #default="{ row }">
+              <el-link type="primary" :underline="false" @click="openOrder(row.order_no)">{{ row.order_no }}</el-link>
+            </template>
+          </el-table-column>
           <el-table-column label="状态" width="86"><template #default="{ row }"><StatusTag :value="row.status" kind="order" /></template></el-table-column>
           <el-table-column prop="finished_at" label="完工时间" min-width="140" />
         </el-table>
@@ -153,13 +164,23 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PageHead from '../components/PageHead.vue'
 import ChartCard from '../components/ChartCard.vue'
 import StatusTag from '../components/StatusTag.vue'
 import { analyticsApi, routeApi } from '../api'
 
 const route = useRoute()
+const router = useRouter()
+
+/** 跳转到巡查工作台，按记录号搜索 */
+function openRecord(recordId) {
+  router.push({ path: '/workbench', query: { keyword: recordId } })
+}
+/** 跳转到工单中心，按工单号搜索 */
+function openOrder(orderNo) {
+  router.push({ path: '/orders', query: { keyword: orderNo } })
+}
 const routes = ref([])
 const routeCode = ref('X101')
 const loading = ref(false)

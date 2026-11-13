@@ -4,69 +4,188 @@
     "type": "direct",
     "question": "裂缝宽度3mm怎么处理",
     "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.1", "source": "沥青路面裂缝处治"},
-    "human_judgement": "正确：引用 JTG 5142-2019 5.1.1，建议与原文一致"
+    "human_judgement": "正确：引用 JTG 5142-2019 5.1.1，开槽灌缝/贴缝带与原文一致"
   },
   {
     "id": "Q02",
     "type": "direct",
     "question": "坑槽深度30mm怎么修补",
     "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.2", "source": "坑槽修补"},
-    "human_judgement": "正确：引用 JTG 5142-2019 5.1.2，处置步骤可核对"
+    "human_judgement": "正确：引用 JTG 5142-2019 5.1.2，分层压实与7日时限可核对"
   },
   {
     "id": "Q03",
     "type": "direct",
     "question": "车辙深度15mm怎么处置",
     "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.2.1", "source": "车辙处治"},
-    "human_judgement": "正确：引用 JTG 5142-2019 5.2.1"
+    "human_judgement": "正确：引用 JTG 5142-2019 5.2.1，铣刨罩面阈值与原文一致"
   },
   {
     "id": "Q04",
     "type": "direct",
     "question": "路面泛油如何处理",
     "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.3.1", "source": "泛油处治"},
-    "human_judgement": "正确：引用 JTG 5142-2019 5.3.1"
+    "human_judgement": "正确：引用 JTG 5142-2019 5.3.1，撒布石屑/机制砂可核对"
   },
   {
     "id": "Q05",
     "type": "direct",
     "question": "路基沉陷怎么处理",
     "expected": {"doc_code": "JTG 5150-2020", "clause_no": "6.1.1", "source": "路基沉陷处治"},
-    "human_judgement": "正确：引用 JTG 5150-2020 6.1.1"
+    "human_judgement": "正确：引用 JTG 5150-2020 6.1.1，浅层换填/深层注浆与原文一致"
   },
   {
     "id": "Q06",
     "type": "direct",
     "question": "伸缩缝养护有什么要求",
     "expected": {"doc_code": "JTG 5120-2021", "clause_no": "7.2.1", "source": "伸缩缝养护"},
-    "human_judgement": "正确：引用 JTG 5120-2021 7.2.1"
+    "human_judgement": "正确：引用 JTG 5120-2021 7.2.1，季度检查与15日修复可核对"
   },
   {
     "id": "Q07",
+    "type": "direct",
+    "question": "桥面铺装出现裂缝坑槽怎么修补",
+    "expected": {"doc_code": "JTG 5120-2021", "clause_no": "7.1.1", "source": "桥面铺装养护"},
+    "human_judgement": "正确：引用 JTG 5120-2021 7.1.1，破损超10%整体翻修可核对"
+  },
+  {
+    "id": "Q08",
+    "type": "direct",
+    "question": "桥梁支座脱空剪切变形怎么处理",
+    "expected": {"doc_code": "JTG 5120-2021", "clause_no": "7.3.1", "source": "支座养护"},
+    "human_judgement": "正确：引用 JTG 5120-2021 7.3.1，同步顶升与方案审批可核对"
+  },
+  {
+    "id": "Q09",
+    "type": "direct",
+    "question": "涵洞汛前检查有什么要求",
+    "expected": {"doc_code": "JTG 5120-2021", "clause_no": "8.1.1", "source": "涵洞养护"},
+    "human_judgement": "正确：引用 JTG 5120-2021 8.1.1，汛前检查与清淤要求一致"
+  },
+  {
+    "id": "Q10",
+    "type": "direct",
+    "question": "沥青路面养护方案怎么编制",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "4.1.1", "source": "养护方案编制"},
+    "human_judgement": "正确：引用 JTG 5142-2019 4.1.1，依据检测评定结果编制可核对"
+  },
+  {
+    "id": "Q11",
+    "type": "direct",
+    "question": "严重病害要不要限制通行",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "4.2.1", "source": "病害分级处置"},
+    "human_judgement": "正确：引用 JTG 5142-2019 4.2.1，设警示限行并应急处置一致"
+  },
+  {
+    "id": "Q12",
+    "type": "direct",
+    "question": "路面松散露骨怎么处治",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.2.2", "source": "松散与露骨处治"},
+    "human_judgement": "正确：引用 JTG 5142-2019 5.2.2，再生剂撒布与稀浆封层可核对"
+  },
+  {
+    "id": "Q13",
+    "type": "direct",
+    "question": "既有修补层脱落边缘开裂怎么办",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.4.1", "source": "修补不良处治"},
+    "human_judgement": "正确：引用 JTG 5142-2019 5.4.1，凿除至稳定基层与涂粘层油一致"
+  },
+  {
+    "id": "Q14",
+    "type": "direct",
+    "question": "夜间可以进行热拌沥青摊铺作业吗",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "6.1.1", "source": "养护作业安全"},
+    "human_judgement": "正确：引用 JTG 5142-2019 6.1.1，夜间恶劣天气禁止摊铺一致"
+  },
+  {
+    "id": "Q15",
+    "type": "direct",
+    "question": "边坡巡查重点检查哪些内容",
+    "expected": {"doc_code": "JTG 5150-2020", "clause_no": "5.1.1", "source": "边坡巡查"},
+    "human_judgement": "正确：引用 JTG 5150-2020 5.1.1，冲刷裂缝崩塌与汛期检查一致"
+  },
+  {
+    "id": "Q16",
+    "type": "direct",
+    "question": "边沟排水沟淤积堵塞怎么处理",
+    "expected": {"doc_code": "JTG 5150-2020", "clause_no": "6.2.1", "source": "路基排水"},
+    "human_judgement": "正确：引用 JTG 5150-2020 6.2.1，及时清淤与7日内修复可核对"
+  },
+  {
+    "id": "Q17",
+    "type": "direct",
+    "question": "PCI 等级怎么划分",
+    "expected": {"doc_code": "JTG 5210-2018", "clause_no": "4.1.1", "source": "公路技术状况评定标准 · PCI 等级划分"},
+    "human_judgement": "正确：引用 JTG 5210-2018 4.1.1，优良中次差五级阈值一致"
+  },
+  {
+    "id": "Q18",
+    "type": "direct",
+    "question": "沥青路面损坏分哪几类",
+    "expected": {"doc_code": "JTG 5210-2018", "clause_no": "4.2.1", "source": "路面损坏类型分类"},
+    "human_judgement": "正确：引用 JTG 5210-2018 4.2.1，四类划分与逐处登记要求一致"
+  },
+  {
+    "id": "Q19",
+    "type": "direct",
+    "question": "病害记录需要登记哪些内容",
+    "expected": {"doc_code": "JTG 5210-2018", "clause_no": "4.3.1", "source": "病害记录要求"},
+    "human_judgement": "正确：引用 JTG 5210-2018 4.3.1，当日上报不得跨日合并一致"
+  },
+  {
+    "id": "Q20",
+    "type": "direct",
+    "question": "路面损坏检测评定频率要求",
+    "expected": {"doc_code": "JTG 5210-2018", "clause_no": "5.1.1", "source": "检测与评定频率"},
+    "human_judgement": "正确：引用 JTG 5210-2018 5.1.1，每年不少于1次可核对"
+  },
+  {
+    "id": "Q21",
     "type": "paraphrase",
     "question": "沥青路面开裂了，灌缝有什么要求？",
     "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.1", "source": "沥青路面裂缝处治（同义改写：开裂/灌缝）"},
     "human_judgement": "正确：同义改写后仍召回 5.1.1"
   },
   {
-    "id": "Q08",
+    "id": "Q22",
     "type": "paraphrase",
     "question": "路面出现坑洞，挖补时要注意什么？",
     "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.1.2", "source": "坑槽修补（同义改写：坑洞/挖补）"},
     "human_judgement": "正确：经同义词扩展后召回 5.1.2，引用与原文一致"
   },
   {
-    "id": "Q09",
+    "id": "Q23",
+    "type": "paraphrase",
+    "question": "路面被压出辙槽了，要铣刨罩面吗？",
+    "expected": {"doc_code": "JTG 5142-2019", "clause_no": "5.2.1", "source": "车辙处治（同义改写：辙槽/铣刨罩面）"},
+    "human_judgement": "正确：同义改写（辙槽）后仍召回 5.2.1"
+  },
+  {
+    "id": "Q24",
+    "type": "paraphrase",
+    "question": "雨季快到了，涵洞进出口该做什么？",
+    "expected": {"doc_code": "JTG 5120-2021", "clause_no": "8.1.1", "source": "涵洞养护（同义改写：雨季/汛前、进出口清淤）"},
+    "human_judgement": "正确：同义改写后仍召回 8.1.1，汛前检查与清淤一致"
+  },
+  {
+    "id": "Q25",
     "type": "out_of_scope",
     "question": "如何办理不动产登记抵押手续？",
     "expected": null,
     "human_judgement": "正确处理：明确资料不足，未伪造引用"
   },
   {
-    "id": "Q10",
+    "id": "Q26",
     "type": "out_of_scope",
     "question": "桥梁抗震设计有哪些要求？",
     "expected": null,
     "human_judgement": "正确处理：抗震设计不在资料范围，拒答且无引用"
+  },
+  {
+    "id": "Q27",
+    "type": "out_of_scope",
+    "question": "职工医保报销流程是什么？",
+    "expected": null,
+    "human_judgement": "正确处理：医保报销与公路养护无关，拒答且无引用"
   }
 ]

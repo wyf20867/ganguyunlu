@@ -42,41 +42,44 @@
           <el-option label="待审核" :value="0" /><el-option label="已发布" :value="1" /><el-option label="已退回" :value="2" />
         </el-select>
         <span class="muted">共 {{ total }} 条 · 第 {{ page }} 页</span>
+        <span class="scroll-hint muted">↔ 表格可左右滑动查看全部列</span>
       </div>
 
-      <el-table :data="plans" size="small" @row-click="showDetail">
-        <el-table-column prop="plan_no" label="建议号" width="150">
-          <template #default="{ row }"><span class="mono">{{ row.plan_no }}</span></template>
-        </el-table-column>
-        <el-table-column prop="route_code" label="路线" width="72" />
-        <el-table-column prop="element_id" label="路段单元" min-width="210" show-overflow-tooltip />
-        <el-table-column label="PCI" width="80">
-          <template #default="{ row }"><b :style="{ color: pciColor(row.pci_value) }">{{ row.pci_value }}</b></template>
-        </el-table-column>
-        <el-table-column prop="top_distress" label="主导病害" width="90" />
-        <el-table-column prop="suggestion" label="建议内容" min-width="260" show-overflow-tooltip />
-        <el-table-column label="引用条文" width="180">
-          <template #default="{ row }">
-            <span v-if="row.spec_ref" class="mono">{{ row.spec_ref.code }} {{ row.spec_ref.clause }}</span>
-            <el-tag v-else type="danger" size="small" effect="plain">无依据 · 需手写</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="优先级" width="80">
-          <template #default="{ row }"><StatusTag :value="row.priority" kind="severity" /></template>
-        </el-table-column>
-        <el-table-column label="状态" width="88">
-          <template #default="{ row }"><StatusTag :value="row.status" kind="plan" /></template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
-          <template #default="{ row }">
-            <template v-if="canReview && row.status === 0">
-              <el-button link type="success" @click.stop="openReview(row, 'approve')">通过</el-button>
-              <el-button link type="danger" @click.stop="openReview(row, 'reject')">退回</el-button>
+      <div class="table-scroll">
+        <el-table :data="plans" size="small" class="plan-table" @row-click="showDetail">
+          <el-table-column prop="plan_no" label="建议号" width="138">
+            <template #default="{ row }"><span class="mono">{{ row.plan_no }}</span></template>
+          </el-table-column>
+          <el-table-column prop="route_code" label="路线" width="64" />
+          <el-table-column prop="element_id" label="路段单元" min-width="180" show-overflow-tooltip />
+          <el-table-column label="PCI" width="68">
+            <template #default="{ row }"><b :style="{ color: pciColor(row.pci_value) }">{{ row.pci_value }}</b></template>
+          </el-table-column>
+          <el-table-column prop="top_distress" label="主导病害" width="82" />
+          <el-table-column prop="suggestion" label="建议内容" min-width="200" show-overflow-tooltip />
+          <el-table-column label="引用条文" width="156">
+            <template #default="{ row }">
+              <span v-if="row.spec_ref" class="mono">{{ row.spec_ref.code }} {{ row.spec_ref.clause }}</span>
+              <el-tag v-else type="danger" size="small" effect="plain">无依据 · 需手写</el-tag>
             </template>
-            <span v-else class="muted">{{ row.status === 1 ? '已发布' : row.status === 2 ? '已退回' : '待股长审核' }}</span>
-          </template>
-        </el-table-column>
-      </el-table>
+          </el-table-column>
+          <el-table-column label="优先级" width="72">
+            <template #default="{ row }"><StatusTag :value="row.priority" kind="severity" /></template>
+          </el-table-column>
+          <el-table-column label="状态" width="80">
+            <template #default="{ row }"><StatusTag :value="row.status" kind="plan" /></template>
+          </el-table-column>
+          <el-table-column label="操作" width="112">
+            <template #default="{ row }">
+              <template v-if="canReview && row.status === 0">
+                <el-button link type="success" @click.stop="openReview(row, 'approve')">通过</el-button>
+                <el-button link type="danger" @click.stop="openReview(row, 'reject')">退回</el-button>
+              </template>
+              <span v-else class="muted">{{ row.status === 1 ? '已发布' : row.status === 2 ? '已退回' : '待股长审核' }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
       <div class="pager">
         <el-pagination v-model:current-page="page" :page-size="pageSize" :total="total" layout="total, prev, pager, next" small @current-change="load" />
       </div>
@@ -283,6 +286,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* 列较多时整表横向滚动：表头与内容同步左右滑，列不会被压扁或互相覆盖 */
+.table-scroll { width: 100%; overflow-x: auto; overflow-y: hidden; }
+.plan-table { min-width: 1120px; }
+.table-scroll::-webkit-scrollbar { height: 8px; }
+.table-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 8px; }
+.table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+.table-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+.scroll-hint { margin-left: auto; font-size: 12px; white-space: nowrap; }
 .pager { display: flex; justify-content: flex-end; padding-top: 12px; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #f8fafc; border: 1px solid #e8eef4; border-radius: 10px; padding: 14px; }
 .detail-grid label { display: block; color: #94a3b8; font-size: 11px; margin-bottom: 4px; }

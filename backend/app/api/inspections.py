@@ -2,17 +2,23 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
+import uuid
+import jwt
 from datetime import datetime, timedelta
+from pathlib import Path
 
-from fastapi import APIRouter, Body, Depends, Query, Request
+from fastapi import APIRouter, Body, Depends, File, Query, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_roles
-from app.core.errors import BizError
+from app.core.errors import BizError, CODE_UNAUTHORIZED
 from app.models.entities import (
     InspectionItem,
     InspectionRecord,
@@ -41,6 +47,90 @@ logger = logging.getLogger("inspection")
 
 SEVERITY_HEAVY = "重"
 DATE_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d")
+
+PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
+UPLOAD_MAX_BYTES = 20 * 1024 * 1024
+
+
+def _perception_uploads() -> Path:
+    """感知附件根目录：data/perception/uploads/（轨迹 gpx + 照片 photos/）。"""
+    path = settings.data_dir / "perception" / "uploads"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _safe_name(name: str) -> str:
+    """只取文件名本身，防止路径穿越。"""
+    return Path(name or "").name
+
+
+_ROUTE_RE = re.compile(r"(?<![A-Za-z0-9])([XxYyZzCc]\d{2,3})(?![0-9])")
+# 口语里常省略字母前缀：「102路段」「102线」→ X102
+_ROUTE_BARE_RE = re.compile(r"(?<![A-Za-z0-9])(?:([XxYyZzCc])\s*)?(\d{2,3})\s*(?:线|路段)")
+_STK_RE = re.compile(r"(?<![A-Za-z0-9])([Kk]?\d{1,3}\+\d{2,3}(?:\.\d{1,3})?)(?![0-9])")
+
+
+def _parse_route_and_stk(raw_text: str) -> tuple[str, str]:
+    """口语化录入兜底：从现场记录文本中自动识别路线编号与桩号。
+
+    例：「X101线K12+350右侧路面有裂缝」→ ('X101', 'K12+350')；
+    「102路段，地面裂缝…」→ ('X102', '')。识别不到时返回空串。
+    """
+    text = raw_text or ""
+    route_m = _ROUTE_RE.search(text)
+    if route_m:
+        route = route_m.group(1).upper()
+    else:
+        bare_m = _ROUTE_BARE_RE.search(text)
+        if bare_m:
+            prefix = (bare_m.group(1) or "X").upper()
+            route = f"{prefix}{bare_m.group(2)}"
+        else:
+            route = ""
+    stk_m = _STK_RE.search(text)
+    stk = stk_m.group(1).upper() if stk_m else ""
+    if stk and not stk.startswith("K"):
+        stk = f"K{stk}"
+    return route, stk
+
+
+def _adopt_tmp_photos(record_id: str, tmp_names: list[str]) -> list[str]:
+    """把上传接口暂存的照片改名为 {record_id}_{n}.{ext}，用命名约定关联记录，无需新增表字段。"""
+    adopted: list[str] = []
+    photos_dir = _perception_uploads() / "photos"
+    photos_dir.mkdir(parents=True, exist_ok=True)
+    for index, tmp in enumerate(tmp_names, 1):
+        safe = _safe_name(tmp)
+        src = photos_dir / safe
+        if not safe.startswith("tmp_") or not src.is_file():
+            continue
+        dst = photos_dir / f"{record_id}_{index}{src.suffix.lower()}"
+        if dst.exists():
+            dst.unlink()
+        src.rename(dst)
+        adopted.append(dst.name)
+    return adopted
+
+
+def _record_photos(record_id: str) -> list[str]:
+    """按命名约定扫描该记录的照片文件（{record_id}_{n}.{ext}）。"""
+    photos_dir = _perception_uploads() / "photos"
+    if not photos_dir.is_dir():
+        return []
+    prefix = f"{record_id}_"
+    files = [p.name for p in photos_dir.iterdir() if p.is_file() and p.name.startswith(prefix)]
+    return sorted(files, key=lambda n: (len(n), n))
+
+
+def _resolve_track_path(track_file: str) -> Path | None:
+    """轨迹文件定位：先查 uploads/（新上传），再查 perception/（历史演示数据）。"""
+    safe = _safe_name(track_file)
+    if not safe or not safe.lower().endswith(".gpx"):
+        return None
+    for candidate in (_perception_uploads() / safe, settings.data_dir / "perception" / safe):
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def _parse_query_datetime(value: str, field: str) -> datetime:
@@ -118,6 +208,71 @@ def _retry_count(db: Session, record_id: str) -> int:
     )
 
 
+@router.post("/upload-track", summary="上传轨迹 GPX 文件（可从任意位置选择）")
+def upload_track(
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("technician", "admin")),
+):
+    name = _safe_name(file.filename or "")
+    if not name.lower().endswith(".gpx"):
+        raise BizError(4000, "轨迹文件仅支持 .gpx 格式", 400)
+    content = file.file.read()
+    if not content:
+        raise BizError(4000, "轨迹文件为空", 400)
+    if len(content) > UPLOAD_MAX_BYTES:
+        raise BizError(4000, "轨迹文件超过 20MB 限制", 400)
+    target = f"track_{uuid.uuid4().hex[:8]}_{name}"
+    (_perception_uploads() / target).write_bytes(content)
+    audit.write_operation(db, request, user, "upload_track", target, {"filename": name}, {"size": len(content)}, 0)
+    return {"code": 0, "message": "ok", "data": {"track_file": target}}
+
+
+@router.post("/upload-photos", summary="上传现场照片（可多张，暂存后随创建记录归档）")
+def upload_photos(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("technician", "admin")),
+):
+    if len(files) > 9:
+        raise BizError(4000, "每次最多上传 9 张照片", 400)
+    photos_dir = _perception_uploads() / "photos"
+    photos_dir.mkdir(parents=True, exist_ok=True)
+    saved: list[str] = []
+    for item in files:
+        name = _safe_name(item.filename or "")
+        ext = Path(name).suffix.lower()
+        if ext not in PHOTO_EXTS:
+            raise BizError(4000, f"照片 {name or '(未命名)'} 格式不支持，仅支持图片文件", 400)
+        content = item.file.read()
+        if not content:
+            raise BizError(4000, f"照片 {name} 为空", 400)
+        if len(content) > UPLOAD_MAX_BYTES:
+            raise BizError(4000, f"照片 {name} 超过 20MB 限制", 400)
+        target = f"tmp_{uuid.uuid4().hex[:8]}{ext}"
+        (photos_dir / target).write_bytes(content)
+        saved.append(target)
+    audit.write_operation(db, request, user, "upload_photos", "photos", {"count": len(saved)}, {"files": saved}, 0)
+    return {"code": 0, "message": "ok", "data": {"photo_files": saved, "photo_count": len(saved)}}
+
+
+@router.get("/photos/{name}", summary="查看巡查现场照片")
+def get_photo(name: str, token: str = Query("", description="登录 Token（img 标签带不了请求头，用 query 传递）")):
+    from app.core.security import decode_token
+
+    try:
+        decode_token(token)
+    except jwt.PyJWTError as exc:
+        raise BizError(CODE_UNAUTHORIZED, "Token 无效，无法查看照片", 401) from exc
+    safe = _safe_name(name)
+    path = _perception_uploads() / "photos" / safe
+    if not safe or not path.is_file() or path.suffix.lower() not in PHOTO_EXTS:
+        raise BizError(4004, "照片不存在", 404)
+    return FileResponse(path)
+
+
 @router.post("", summary="创建原始巡查记录")
 def create_inspection(
     payload: InspectionCreate,
@@ -128,9 +283,18 @@ def create_inspection(
     cached = audit.cached_idempotent(db, request, "inspections.create")
     if cached:
         return cached
-    route = db.scalar(select(Route).where(Route.route_code == payload.route_code, Route.is_deleted == 0))
-    if not route:
-        raise BizError(4004, f"路线 {payload.route_code} 不存在", 404)
+    # 口语化录入：路线/桩号缺省时自动从现场记录文本中识别
+    parsed_route, parsed_stk = _parse_route_and_stk(payload.raw_text)
+    route_code = payload.route_code or parsed_route or ""
+    if payload.route_code:
+        route = db.scalar(select(Route).where(Route.route_code == payload.route_code, Route.is_deleted == 0))
+        if not route:
+            raise BizError(4004, f"路线 {payload.route_code} 不存在", 404)
+    elif route_code:
+        route = db.scalar(select(Route).where(Route.route_code == route_code, Route.is_deleted == 0))
+        if not route:
+            route_code = ""  # 文本里提到的路线不存在于台账，留空待人工选择
+    stk_raw = payload.stk_raw or parsed_stk
     inspect_time = payload.inspect_time or datetime.now()
     prefix = f"XJ-{inspect_time:%Y-%m%d}"
     seq = int(
@@ -139,14 +303,15 @@ def create_inspection(
         ) or 0
     ) + 1
     record_id = f"{prefix}-{seq:03d}"
+    adopted_photos = _adopt_tmp_photos(record_id, payload.photo_files)
     record = InspectionRecord(
         record_id=record_id,
-        route_code=payload.route_code,
+        route_code=route_code,
         raw_text=payload.raw_text.strip(),
-        stk_raw=payload.stk_raw,
+        stk_raw=stk_raw,
         inspector=payload.inspector or user.real_name,
         inspect_time=inspect_time,
-        photo_count=payload.photo_count,
+        photo_count=len(adopted_photos) if adopted_photos else payload.photo_count,
         track_file=payload.track_file,
         status=0,
         created_by=user.id,
@@ -257,6 +422,7 @@ def get_inspection(record_id: str, db: Session = Depends(get_db), user: User = D
     reviews = list(
         db.scalars(select(ReviewLog).where(ReviewLog.biz_id == record_id).order_by(ReviewLog.id))
     )
+    photos = _record_photos(record_id)
     element = None
     if items and items[-1].element_id:
         element = db.scalar(select(RouteElement).where(RouteElement.element_id == items[-1].element_id))
@@ -266,6 +432,7 @@ def get_inspection(record_id: str, db: Session = Depends(get_db), user: User = D
         "data": {
             "record": InspectionOut.model_validate(record).model_dump(),
             "extraction": _latest_extract(db, record_id),
+            "photos": photos,
             "items": [InspectionItemOut.model_validate(item).model_dump() for item in items],
             "reviews": [
                 {
@@ -344,8 +511,16 @@ def extract_record(
     record.status = 1
     record.confidence = data["confidence"]
     record.need_manual = 1 if data["need_manual"] else 0
-    if (data.get("fields") or {}).get("stk") and not record.stk_raw:
-        record.stk_raw = data["fields"]["stk"]
+    fields = data.get("fields") or {}
+    if fields.get("stk") and not record.stk_raw:
+        record.stk_raw = fields["stk"]
+    # 抽取出路线而记录上还没有（口语未带路线）时回填，保证列表展示与挂接可用
+    if fields.get("route_code") and not record.route_code:
+        route_exists = db.scalar(
+            select(Route).where(Route.route_code == fields["route_code"], Route.is_deleted == 0)
+        )
+        if route_exists:
+            record.route_code = fields["route_code"]
     db.commit()
 
     audit.write_operation(db, request, user, "extract", record_id, {"record_id": record_id}, data, latency, 0)
@@ -403,7 +578,7 @@ def confirm_inspection(
     payload: ConfirmRequest,
     request: Request,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("technician", "approver", "admin")),
+    user: User = Depends(require_roles("approver", "admin")),
 ):
     record = _record_or_404(db, record_id)
     if record.status == 2:
@@ -422,26 +597,24 @@ def confirm_inspection(
             )
         ) or 0
     )
-    if payload.severity == SEVERITY_HEAVY:
-        if user.role == "technician" and prior == 0:
-            audit.write_review(
-                db,
-                "record",
-                record_id,
-                "force_manual",
-                str(record.status),
-                "待股长复核",
-                user.id,
-                "R2 严重病害：技术员初核，需股长签字",
-            )
-            raise BizError(
-                4002,
-                "严重病害（R2）需双人复核：技术员确认后，必须由股长再次提交确认",
-                400,
-                {"double_review": True, "stage": "technician_confirmed"},
-            )
-        if user.role not in {"approver", "admin"}:
-            raise BizError(4030, "严重病害的第二次确认必须由股长（approver）完成", 403)
+    if payload.severity == SEVERITY_HEAVY and prior == 0:
+        # R2 严重病害双人复核：首次提交只留痕不落库，需股长/管理员再次提交确认
+        audit.write_review(
+            db,
+            "record",
+            record_id,
+            "force_manual",
+            str(record.status),
+            "待二次复核",
+            user.id,
+            f"R2 严重病害：{user.real_name} 首次确认留痕，需股长/管理员再次提交",
+        )
+        raise BizError(
+            4002,
+            "严重病害（R2）需双人复核：首次确认已留痕，请由股长或管理员再次提交确认",
+            400,
+            {"double_review": True, "stage": "first_confirmed"},
+        )
 
     if not payload.spec_ref and not (payload.suggestion or "").strip():
         raise BizError(4000, "无匹配条文（R3），必须手写处置意见后才能确认", 400)
@@ -491,7 +664,7 @@ def confirm_inspection(
         str(from_status),
         "2",
         user.id,
-        payload.comment or ("严重病害股长复核" if payload.severity == SEVERITY_HEAVY else "字段与挂接已人工确认"),
+        payload.comment or ("严重病害双人复核完成" if payload.severity == SEVERITY_HEAVY else "字段与挂接已人工确认"),
     )
     audit.write_operation(
         db, request, user, "confirm", record_id, payload.model_dump(), {"item_id": item_no, "element_id": item.element_id}, 0
@@ -509,13 +682,13 @@ def confirm_inspection(
     }
 
 
-@router.put("/{record_id}/reject", summary="退回重录")
+@router.put("/{record_id}/reject", summary="退回重录（仅股长/管理员）")
 def reject_inspection(
     record_id: str,
     payload: RejectRequest,
     request: Request,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("technician", "approver", "admin")),
+    user: User = Depends(require_roles("approver", "admin")),
 ):
     record = _record_or_404(db, record_id)
     if record.status not in (0, 1):

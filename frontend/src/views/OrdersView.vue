@@ -167,10 +167,13 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, Search } from '@element-plus/icons-vue'
+import { useRoute } from 'vue-router'
 import PageHead from '../components/PageHead.vue'
 import StatusTag from '../components/StatusTag.vue'
 import { orderApi, planApi, routeApi } from '../api'
 import { useAuthStore } from '../stores/auth'
+
+const route = useRoute()
 
 const auth = useAuthStore()
 const canDispatch = computed(() => ['technician', 'admin'].includes(auth.role))
@@ -282,6 +285,7 @@ async function submitCreate() {
 
 onMounted(async () => {
   routes.value = await routeApi.list()
+  if (route.query.keyword) filters.keyword = String(route.query.keyword)
   await load()
 })
 </script>

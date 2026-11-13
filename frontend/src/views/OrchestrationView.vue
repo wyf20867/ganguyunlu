@@ -41,7 +41,7 @@
               <div class="step-name">知识检索（RAG）</div>
               <div class="step-desc">从规范条文与上传资料中召回 Top-{{ form.top_k }} 相关片段</div>
             </div>
-            <el-switch v-model="form.retrieval_enabled" active-text="开启" />
+            <el-switch v-model="form.retrieval_enabled" active-text="开启" :disabled="!canManage" />
           </div>
 
           <div class="flow-arrow">↓</div>
@@ -75,7 +75,7 @@
 
         <div class="conf-form">
           <div class="conf-label">智能体名称</div>
-          <el-input v-model="form.agent_name" maxlength="50" placeholder="甘谷云路学习助手" />
+          <el-input v-model="form.agent_name" maxlength="50" placeholder="甘谷云路学习助手" :disabled="!canManage" />
 
           <div class="conf-label">系统提示词</div>
           <el-input
@@ -84,16 +84,17 @@
             :rows="8"
             maxlength="4000"
             show-word-limit
+            :disabled="!canManage"
             placeholder="留空使用内置提示词；自定义后问答链路即时生效"
           />
           <div class="conf-tip">定义角色、回答风格与引用规则</div>
 
           <div class="conf-label">模型温度 <span class="conf-val">{{ Number(form.temperature).toFixed(2) }}</span></div>
-          <el-slider v-model="form.temperature" :min="0" :max="1" :step="0.05" />
+          <el-slider v-model="form.temperature" :min="0" :max="1" :step="0.05" :disabled="!canManage" />
           <div class="conf-tip"><span>严谨稳定</span><span>发散灵活</span></div>
 
           <div class="conf-label">知识检索召回条数（K）</div>
-          <el-slider v-model="form.top_k" :min="1" :max="10" :step="1" show-stops />
+          <el-slider v-model="form.top_k" :min="1" :max="10" :step="1" show-stops :disabled="!canManage" />
           <div class="conf-tip">检索片段越多上下文越全，耗时略增</div>
         </div>
       </el-card>

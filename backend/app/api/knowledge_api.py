@@ -121,7 +121,7 @@ async def upload_file(
     file: UploadFile = File(...),
     doc_code: str | None = Form(None),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("technician", "approver", "admin")),
+    user: User = Depends(require_roles("admin")),
 ):
     filename = file.filename or ""
     if not filename:
@@ -164,7 +164,7 @@ async def update_file(
     file: UploadFile = File(...),
     doc_code: str | None = Form(None),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("technician", "approver", "admin")),
+    user: User = Depends(require_roles("admin")),
 ):
     row = db.scalar(
         select(KnowledgeFile).where(KnowledgeFile.file_no == file_no, KnowledgeFile.is_deleted == 0)
@@ -242,7 +242,7 @@ def file_chunks(
 def reindex_file(
     file_no: str,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("technician", "approver", "admin")),
+    user: User = Depends(require_roles("admin")),
 ):
     row = db.scalar(select(KnowledgeFile).where(KnowledgeFile.file_no == file_no, KnowledgeFile.is_deleted == 0))
     if not row:
@@ -255,7 +255,7 @@ def reindex_file(
 def delete_file(
     file_no: str,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles("technician", "approver", "admin")),
+    user: User = Depends(require_roles("admin")),
 ):
     row = db.scalar(select(KnowledgeFile).where(KnowledgeFile.file_no == file_no, KnowledgeFile.is_deleted == 0))
     if not row:

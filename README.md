@@ -67,7 +67,7 @@ d:\zhihuiyunwei
 │  ├─ init_db.py / seed_common.py / seed_demo.py   # 建表、公共数据、演示数据
 │  ├─ smoke_test.py                  # 端到端冒烟
 │  ├─ eval.py                        # 11 项指标复算 → data/eval/metrics/
-│  ├─ rag_eval.py                    # RAG 固定评估集（10 题）→ data/eval/rag/
+│  ├─ rag_eval.py                    # RAG 固定评估集（27 题）→ data/eval/rag/
 │  ├─ agent_model_evidence.py        # 双链路真实运行证据 → data/eval/agent/
 │  └─ dual_chain_degrade_check.py    # 缺 key / Ollama 不可达 的独立降级验证
 ├─ logs/                             # app.log（运行日志）
@@ -256,7 +256,7 @@ npm run dev
 3. 「检索测试」输入 `沥青路面坑槽修补有哪些要求？`，查看 BM25/向量分数、来源与条文号。
 4. 「RAG 问答」同一问题，查看 Ollama 生成的带引用回答；再问 `如何办理不动产登记抵押手续？`，应显示“资料不足，已拒答”且无引用。
 5. 「资料库」上传 txt/md/pdf/docx（≤20MB），查看分块与向量元数据，重建/删除可同步索引。
-6. 「评估报告」查看 10 题固定评估结果（数据来自 `data/eval/rag/report.json`）。
+6. 「评估报告」查看 27 题固定评估结果（数据来自 `data/eval/rag/report.json`）。
 
 ### Agent（智能助手页面）
 
@@ -335,7 +335,7 @@ uv run python scripts/dual_chain_degrade_check.py
 4. **县道数据为模拟数据**：3 条县道、443 节点、巡查与工单由固定随机种子生成，保证可复现。
 5. **数据库选 SQLite 单文件**：验收标准只固定 FastAPI，数据库由学生选择。选 SQLite 是因为课程项目数据量小（1204 巡查 / 948 明细 / 27 分块）、单机演示，单文件免安装免服务、可直接在 PyCharm 查看与备份，重启后数据保留（F-03/C-05/C-07）；向量与业务数据同库，不引入独立向量库。换其它数据库只需改 `DATABASE_URL` 一行。
 6. **Agent 工具全部只读**：写操作（派工、完工）仍走业务接口与页面，避免 Agent 越权改数据。
-7. **评估集 10 题**：6 题可直接回答、2 题同义改写、2 题资料外；评估结果由 `scripts/rag_eval.py` 生成，页面读取 JSON。
+7. **评估集 27 题**：20 题可直接回答（覆盖知识库 5 本规范全部 20 条条文）、4 题同义改写、3 题资料外；评估结果由 `scripts/rag_eval.py` 生成，页面读取 JSON。
 
 ## 十一、已知问题
 
@@ -361,7 +361,7 @@ uv run python scripts/dual_chain_degrade_check.py
 | Agent 工具编排与多步执行 | 是 | `backend/app/services/agent.py` 6 工具（含 `search_knowledge_rag`）、依赖多步、步骤落库、RBAC |
 | LLM 可配置且未配置可降级 | 是 | 双链路 `.env`；`/knowledge/model-health` 与 `/agent/model-health` 分别自检；`plan_source=llm:qwen-plus/llm:qwen3:1.7b/local`；RAG `mode=llm/extractive` |
 | 工程规范（requirements/.env/docs/日志/异常） | 是 | `backend/requirements.txt`、`.env.example`、`/docs`、`logs/app.log`、全局异常 |
-| 测试用例 | 是 | `backend/tests/test_api.py` 42 项 + 冒烟 33 项 + RAG 评估 10 题 |
+| 测试用例 | 是 | `backend/tests/test_api.py` 42 项 + 冒烟 33 项 + RAG 评估 27 题 |
 | **A-02 真实大模型参与工具选择/参数/下一步决策** | **是** | `backend/app/services/agent.py` qwen-plus function calling 循环 + 三级降级；`data/eval/agent/run_20261103_150401.json`（5 条 `llm:qwen-plus` 任务、多步依赖、viewer 拦截、工具失败、local 对比）+ `data/eval/agent/degrade_20261103_150302.json`（双链路降级独立性） |
 | 可运行演示 | 是 | <http://127.0.0.1:8000/#/login>，浏览器已验证登录/看板/RAG/Agent |
 

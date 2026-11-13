@@ -450,6 +450,25 @@ def _strip_contradictory_refusal(answer: str) -> str:
     return cleaned or answer
 
 
+def _is_pure_refusal(answer: str) -> bool:
+    """整段回答是否只有拒答句：所有非空句子都是“资料不足”类声明且不带引用编号。
+
+    检索过了门槛但模型判定资料确实不足以支撑回答时，整个回复就是拒答——
+    此时必须按拒答处理（refused=True、不带引用），不能既说“资料不足”又挂引用。
+    """
+    if not answer:
+        return False
+    has_content = False
+    for piece in re.split(r"(?<=[。！？；\n])", answer):
+        sentence = piece.strip()
+        if not sentence:
+            continue
+        if any(sentence.startswith(prefix) for prefix in REFUSAL_PREFIXES) and not re.search(r"\[\d+\]", sentence):
+            continue
+        has_content = True
+    return not has_content
+
+
 def build_context(hits: list[dict]) -> str:
     lines = []
     for index, hit in enumerate(hits, start=1):
@@ -571,6 +590,19 @@ def answer_question(db: Session, question: str, top_k: int | None = None) -> dic
         if response:
             content = (response.get("choices") or [{}])[0].get("message", {}).get("content") or ""
         if content.strip():
+            if _is_pure_refusal(content.strip()):
+                # 检索虽过门槛，但模型判定资料确实不足以支撑回答：
+                # 按拒答返回（无引用），避免“说资料不足却挂引用”的自相矛盾
+                return {
+                    "answer": content.strip(),
+                    "citations": [],
+                    "mode": "llm",
+                    "refused": True,
+                    "planner_note": f"已调用 RAG 模型 {cfg.model}，模型判定检索资料不足以支撑回答，按拒答处理。",
+                    "llm_enabled": True,
+                    "llm_provider": llm.provider(cfg),
+                    "llm_model": cfg.model,
+                }
             answer_text = _strip_contradictory_refusal(content.strip())
             return {
                 "answer": answer_text,
@@ -647,7 +679,7 @@ def llm_rerank(
     hits: list[dict],
     cfg=None,
     top_n: int | None = None,
-    timeout: float = 6.0,
+    timeout: float = 15.0,
 ) -> list[dict]:
     """一次批量重排。
 

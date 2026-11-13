@@ -107,6 +107,15 @@ class Settings:
     agent_llm_model: str = os.getenv("AGENT_LLM_MODEL", "qwen-plus").strip()
     agent_llm_timeout: int = _int("AGENT_LLM_TIMEOUT_SECONDS", 30)
 
+    # ---- Agent 外部工具 ----
+    # 联网搜索工具供应商（按配置了哪个 Key 自动选择；国内推荐博查/智谱，Tavily 官网被墙但 API 可用）
+    bocha_api_key: str = os.getenv("BOCHA_API_KEY", "").strip()
+    zhipu_api_key: str = os.getenv("ZHIPU_API_KEY", "").strip()
+    tavily_api_key: str = os.getenv("TAVILY_API_KEY", "").strip()
+    # APISpace 统一 Token（注册 apispace.com 后在「控制台-访问控制」获取，全部接口通用）；
+    # 用于天气预警 + 分钟级降水预报工具，未配置时这两个工具对模型自动隐藏
+    apispace_token: str = os.getenv("APISPACE_TOKEN", "").strip()
+
     # ---- Agent 降级链路：本地 Ollama ----
     agent_fallback_enabled: bool = _bool("AGENT_FALLBACK_ENABLED", True)
     agent_fallback_provider: str = os.getenv("AGENT_FALLBACK_PROVIDER", "ollama").strip().lower()

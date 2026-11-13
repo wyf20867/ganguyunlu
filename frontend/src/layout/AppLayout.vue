@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'is-collapsed': sidebarCollapsed }">
     <!-- 左侧：浅色分组导航栏 -->
     <aside class="app-sidebar">
       <div class="brand" @click="router.push('/dashboard')">
@@ -50,6 +50,16 @@
     <div class="app-body">
       <header class="app-topbar">
         <div class="crumbs">
+          <button
+            class="sidebar-toggle"
+            type="button"
+            :title="sidebarCollapsed ? '展开左侧导航' : '收起左侧导航'"
+            :aria-label="sidebarCollapsed ? '展开左侧导航' : '收起左侧导航'"
+            :aria-expanded="!sidebarCollapsed"
+            @click="toggleSidebar"
+          >
+            <el-icon :size="17"><component :is="sidebarCollapsed ? Expand : Fold" /></el-icon>
+          </button>
           <span class="crumb-root">甘谷云路</span>
           <span class="crumb-sep">/</span>
           <span class="crumb-cur">{{ route.meta?.title || '首页' }}</span>
@@ -57,6 +67,7 @@
         <div class="top-right">
           <span class="sys-status"><span class="sys-dot"></span>系统运行中</span>
           <span class="top-role">{{ auth.roleLabel }}</span>
+          <el-icon v-if="sidebarCollapsed" class="top-logout" title="退出登录" @click="onLogout"><SwitchButton /></el-icon>
         </div>
       </header>
 
@@ -77,7 +88,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Odometer, ChatDotRound, DataAnalysis, Cpu, Share, Document,
   EditPen, TrendCharts, Checked, Tickets, User, Coin,
-  ArrowDown, SwitchButton
+  ArrowDown, SwitchButton, Fold, Expand, Connection
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
 import { knowledgeApi } from '../api'
@@ -90,6 +101,22 @@ const auth = useAuthStore()
 const groupOpen = reactive({})
 function toggleGroup(title) {
   groupOpen[title] = !groupOpen[title]
+}
+
+// 整条侧栏折叠：状态存 localStorage，刷新后保持；切换后触发 resize 让图表重绘
+const SIDEBAR_KEY = 'gangu-sidebar-collapsed'
+const savedSidebar = localStorage.getItem(SIDEBAR_KEY)
+// 用户手动设置过就沿用；否则窄屏（<1100px）默认折叠，给内容区让出宽度
+const sidebarCollapsed = ref(savedSidebar === null ? window.innerWidth < 1100 : savedSidebar === '1')
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+  localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed.value ? '1' : '0')
+  // 侧栏宽度有 .22s 过渡动画，过渡期间内容区宽度持续变化。
+  // 只发一次 resize 会让表格固定列/图表按旧宽度定位，展开后出现列重叠；
+  // 因此在动画的起点、中途、终点各通知一次，最终宽度下再兜底重算。
+  ;[0, 60, 140, 230, 300, 360].forEach((ms) => {
+    setTimeout(() => window.dispatchEvent(new Event('resize')), ms)
+  })
 }
 
 // 知识库徽标：已入库资料数（加载失败静默隐藏）
@@ -125,6 +152,8 @@ const allMenus = [
       { path: '/evaluation', title: '问答评估', icon: DataAnalysis, roles: ['admin', 'technician', 'approver', 'viewer'] },
       { path: '/models', title: '模型服务管理', icon: Cpu, roles: ['admin', 'technician', 'approver', 'viewer'] },
       { path: '/orchestration', title: '智能体编排', icon: Share, roles: ['admin', 'technician', 'approver', 'viewer'] },
+      { path: '/multi-agent', title: '多智能体协同研判', icon: Share, roles: ['admin', 'approver'] },
+      { path: '/mcp', title: 'MCP 协议服务', icon: Connection, roles: ['admin', 'approver'] },
     ],
   },
   {
@@ -189,7 +218,18 @@ function onLogout() {
   flex-direction: column;
   background: #fff;
   border-right: 1px solid #ebedf0;
+  overflow: hidden;
+  transition: width .22s ease, opacity .18s ease, border-color .22s ease;
 }
+/* 整条侧栏折叠：宽度归零，内容区自动占满；内部元素用固定宽度避免挤压换行 */
+.app-shell.is-collapsed .app-sidebar {
+  width: 0;
+  opacity: 0;
+  border-right: 0;
+  pointer-events: none;
+}
+.app-sidebar > * { flex: none; width: 224px; }
+.side-nav { flex: 1 1 auto; min-height: 0; }
 .brand {
   display: flex;
   align-items: center;
@@ -346,6 +386,24 @@ function onLogout() {
   padding: 0 24px;
 }
 .crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  padding: 0;
+  border: 1px solid #e8edf3;
+  border-radius: 8px;
+  background: #fff;
+  color: #6b7280;
+  cursor: pointer;
+  flex: none;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.sidebar-toggle:hover { background: #eef5fc; color: #285c88; border-color: #c9dcec; }
+.sidebar-toggle:focus-visible { outline: 2px solid #2f6b9d; outline-offset: 2px; }
 .crumb-root { color: #9aa1ad; }
 .crumb-sep { color: #d3d7de; }
 .crumb-cur { color: #1f2430; font-weight: 600; }
@@ -359,9 +417,13 @@ function onLogout() {
   box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
 }
 .top-role { color: #285c88; font-weight: 600; }
+.top-logout { font-size: 16px; color: #9aa1ad; cursor: pointer; }
+.top-logout:hover { color: #ef4444; }
 .app-content {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden; /* 横向滚动交给表格容器内部，整页不左右晃 */
   padding: 20px 24px;
 }
 

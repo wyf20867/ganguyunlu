@@ -17,6 +17,7 @@ from app.core.db import Base, SessionLocal, engine
 from app.core.errors import BizError
 from app.core.logging_setup import TraceMiddleware, setup_logging
 from app.models import entities  # noqa: F401 - 注册所有 ORM 表
+from app.models import multi_agent_entities  # noqa: F401 - 多智能体父子运行链表
 from app.services import llm
 
 setup_logging()

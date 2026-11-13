@@ -57,8 +57,19 @@ def attach(db: Session, route_code: str, stk: str | None, track_file: str | None
     offset = 0.0
     track_points: list[dict] = []
     if track_file:
-        path = settings.data_dir / "perception" / track_file
-        track_points = parse_gpx(path)
+        # 兼容两处：新上传的轨迹在 perception/uploads/，历史演示数据在 perception/ 根目录
+        safe = Path(track_file).name
+        if not safe.lower().endswith(".gpx"):
+            safe = ""
+        path = None
+        if safe:
+            uploads = settings.data_dir / "perception" / "uploads" / safe
+            legacy = settings.data_dir / "perception" / safe
+            path = uploads if uploads.is_file() else (legacy if legacy.is_file() else None)
+        if path:
+            track_points = parse_gpx(path)
+        else:
+            logger.warning("轨迹文件不存在，跳过轨迹校正: %s", track_file)
 
     method = "manual_est"
     confidence = 0.0

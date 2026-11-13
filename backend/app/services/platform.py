@@ -139,6 +139,182 @@ def save_orchestration(db: Session, payload: dict) -> OrchestrationConfig:
 
 # ---------------- 问答评估 ----------------
 
+# ---- 11 条机器规则矩阵（编号与名称照智矿云 RULE_META 原文，1-6 为默认实现标注 default）----
+# 判定语义保持一致，但口径改用甘谷云路字段：hit / grounded+n_cites / oos_ok / refused /
+# answer / top1_score+top_scores，见 _eval_rules() 的逐条适配说明。
+RULE_META = {
+    "1": ("检索召回非空", True),
+    "2": ("Top1 语义分 ≥ 0.30", True),
+    "3": ("引用非空且格式合规", True),
+    "4": ("答案长度合理(10~2000)", True),
+    "5": ("答案覆盖预期依据实体", True),
+    "6": ("置信度非兜底(low)", True),
+    "7": ("引用无重复 chunk", False),
+    "8": ("引用编号真实(防编造)", False),
+    "9": ("未出现禁止表述", False),
+    "10": ("概览类不触发深度检索", False),  # 系统无深度检索机制，按设计不适用(n/a)
+    "11": ("非空库未出现兜底话术", False),
+}
+RULE_IDS = [str(i) for i in range(1, 12)]
+VEC_FLOOR = 0.30  # R2：Top1 分数可信阈值（与智矿云语义阈值一致）
+
+# R9：系统绝不该吐出的表述
+FORBIDDEN = ["作为人工智能", "我是AI模型", "我的训练数据", "根据我的知识库以外"]
+# R11：非空库场景的系统兜底话术（资料外题不判此条）。
+# 甘谷云路适配：取 knowledge.answer_question 在拒答 / 降级编排 / 模型链路缺失时实际会输出的话术。
+FALLBACK = [
+    "现有资料不足以回答",
+    "检索未命中相关片段",
+    "知识检索节点已在",
+    "RAG 模型链路未配置",
+    "调用失败，已降级为抽取式回答",
+]
+
+
+def rule_meta() -> dict:
+    """11 条规则的编号 / 名称 / 是否默认实现，供前端规则面板与 Markdown 报告使用。"""
+    return {rid: {"label": label, "default": default} for rid, (label, default) in RULE_META.items()}
+
+
+def _eval_rules(
+    *,
+    is_oos: bool,
+    with_answer: bool,
+    hit: bool,
+    grounded: bool | None,
+    oos_ok: bool | None,
+    refused: bool | None,
+    n_cites: int,
+    answer: str,
+    top1_score: float | None,
+    top_scores: list[dict],
+    citations: list[dict],
+    expect_keywords: list[str],
+    mode: str | None,
+) -> dict:
+    """11 条机器规则判定，返回 {"1": {"pass": bool, "na": bool, "note": str}, ...}。
+
+    编号 / 名称与智矿云 RULE_META 完全一致；判定改用甘谷云路字段适配：
+    - 命中用 hit，有依据用 grounded / n_cites，资料外用 oos_ok，拒答用 refused；
+    - 答案文本用 answer，检索分数用 top1_score / top_scores。
+    不适用的规则一律 na=True 且 pass=False，不硬造失败。
+    """
+
+    def mk(passed: bool | None, note: str = "") -> dict:
+        # passed=None 表示不适用(n/a)
+        if passed is None:
+            return {"pass": False, "na": True, "note": note or "按设计不适用"}
+        return {"pass": bool(passed), "na": False, "note": note}
+
+    ans = answer or ""
+    r: dict[str, dict] = {}
+
+    # ---- 默认规则 1-6（通用 RAG 质量门禁）----
+    # R1 检索召回非空：用 hit 判定；资料外题本就不判检索命中（智矿云置 n/a）
+    if is_oos:
+        r["1"] = mk(None, f"资料外题不判定检索命中（资料外诚实处理 oos_ok={oos_ok}）")
+    else:
+        r["1"] = mk(bool(hit) or bool(top_scores), f"检索命中(hit)={hit}，Top 候选 {len(top_scores)} 条")
+
+    # R2 Top1 语义分 ≥ 0.30：甘谷云路以 Top1 融合分（top1_score）近似语义分
+    if is_oos:
+        r["2"] = mk(None, "资料外题不判定 Top1 分数")
+    elif top1_score is None:
+        r["2"] = mk(None, "无召回，无法判定 Top1 分数")
+    else:
+        r["2"] = mk(top1_score >= VEC_FLOOR, f"Top1 分数 {top1_score}（阈值 {VEC_FLOOR}）")
+
+    # R3 引用非空且格式合规：引用须带来源与正文，等价于「citation_count / citations」
+    if not with_answer or is_oos:
+        r["3"] = mk(None, f"未开启离线问答或资料外题，不判定引用（oos_ok={oos_ok}）")
+    else:
+        ok = n_cites > 0 and all(c.get("source") and c.get("content") for c in citations)
+        r["3"] = mk(ok, f"引用 {n_cites} 条，来源/正文完整={ok}，有依据(grounded)={grounded}")
+
+    # R4 答案长度合理(10~2000)
+    if not with_answer:
+        r["4"] = mk(None, "未开启离线问答，不判定答案长度")
+    else:
+        r["4"] = mk(10 <= len(ans) <= 2000, f"答案长度 {len(ans)} 字")
+
+    # R5 答案覆盖预期依据实体：预期关键词出现在答案或引用来源中
+    if not with_answer or is_oos or not expect_keywords:
+        r["5"] = mk(None, "未开启离线问答 / 资料外题 / 无预期关键词，不适用")
+    else:
+        hay = ans + " " + " ".join(str(c.get("source") or "") for c in citations)
+        matched = [kw for kw in expect_keywords if kw in hay]
+        r["5"] = mk(bool(matched), f"命中预期关键词 {matched or '无'}")
+
+    # R6 置信度非兜底(low)：甘谷云路无 confidence 字段，用「非拒答且非无证据/检索关闭兜底模式」近似
+    if not with_answer or is_oos:
+        r["6"] = mk(None, "未开启离线问答或资料外题，不判定置信度")
+    else:
+        low = bool(refused) or (mode in ("no_evidence", "no_retrieval"))
+        r["6"] = mk(not low, f"mode={mode or '—'}，refused={bool(refused)}")
+
+    # ---- 文档规则 7-11 ----
+    # R7 引用无重复 chunk
+    if not with_answer or not citations:
+        r["7"] = mk(None, "无引用，不判定重复 chunk")
+    else:
+        keys = [c.get("chunk_no") for c in citations]
+        r["7"] = mk(len(keys) == len(set(keys)), f"引用 chunk_no {keys}")
+
+    # R8 引用编号真实(防编造)：甘谷云路引用由后端按召回片段构造，
+    # 逐条校验编号连续且均指向真实 chunk_no / 来源，防止拼造引用
+    if not with_answer or not citations:
+        r["8"] = mk(None, "无引用，不判定防编造")
+    else:
+        ok = all(c.get("index") == i + 1 for i, c in enumerate(citations)) and all(
+            c.get("chunk_no") and c.get("source") for c in citations
+        )
+        r["8"] = mk(ok, "引用编号连续且均指向真实 chunk_no/来源")
+
+    # R9 未出现禁止表述
+    if not with_answer:
+        r["9"] = mk(None, "未开启离线问答，不判定禁止表述")
+    else:
+        bad = [w for w in FORBIDDEN if w in ans]
+        r["9"] = mk(not bad, f"命中禁止表述 {bad or '无'}")
+
+    # R10 概览类不触发深度检索：系统无深度检索机制，按设计不适用
+    r["10"] = mk(None, "系统无深度检索机制，按设计不适用(n/a)")
+
+    # R11 非空库未出现兜底话术（资料外题不判此条）
+    if not with_answer or is_oos:
+        r["11"] = mk(None, "未开启离线问答或资料外题，不判定兜底话术")
+    else:
+        bad = [w for w in FALLBACK if w in ans]
+        r["11"] = mk(not bad, f"命中兜底话术 {bad or '无'}")
+
+    return r
+
+
+def aggregate_rules(rows: list[dict]) -> tuple[dict, float | None]:
+    """按智矿云口径聚合 11 条规则：{rid: {pass, fail, na}} 与整体 machine_pass_rate。
+
+    通过率 = 所有非 n/a 的「题×规则」判定中通过数 / 判定总数；无有效判定返回 None。
+    兼容升级前的历史运行记录（rules 为 list 或缺失）：该行 11 条规则全部记 na。
+    """
+    rules_summary = {rid: {"pass": 0, "fail": 0, "na": 0} for rid in RULE_IDS}
+    mp_total = mp_pass = 0
+    for row in rows or []:
+        rules = row.get("rules") if isinstance(row, dict) else None
+        if not isinstance(rules, dict):
+            rules = {}
+        for rid in RULE_IDS:
+            v = rules.get(rid)
+            if not isinstance(v, dict) or v.get("na"):
+                rules_summary[rid]["na"] += 1
+                continue
+            if v.get("pass"):
+                rules_summary[rid]["pass"] += 1
+                mp_pass += 1
+            else:
+                rules_summary[rid]["fail"] += 1
+            mp_total += 1
+    return rules_summary, (round(mp_pass / mp_total, 4) if mp_total else None)
+
 
 def _split_keywords(raw: str | None) -> list[str]:
     if not raw:
@@ -206,11 +382,57 @@ def run_eval(
             hit_ok = _case_hit_ok(case, hits)
             hit_count += 1 if hit_ok else 0
 
-            # 机器规则逐条判定，便于详情里看清“过了哪条、挂在哪条”
             expect = _split_keywords(case.expect_keywords)
-            rules = [{"name": "检索命中", "ok": len(hits) > 0}]
-            if expect:
-                rules.append({"name": "预期关键词", "ok": hit_ok})
+            # 资料外口径：最低来源要求为 0 表示应拒答（与 seed_demo_cases 一致）
+            is_oos = case.min_sources == 0
+            top1_score = hits[0].get("score") if hits else None
+            top_scores = [
+                {"source": hit["source_name"], "score": hit["score"]} for hit in hits[:3]
+            ]
+
+            # 离线问答结果：规则判定与详情共用同一份数据
+            citations: list[dict] = []
+            full_answer = ""
+            refused: bool | None = None
+            answer_mode: str | None = None
+            grounded: bool | None = None
+            oos_ok: bool | None = None
+            n_cites = 0
+            if with_answer:
+                res = knowledge.answer_question(db, case.question, k)
+                citations = res.get("citations") or []
+                full_answer = res.get("answer") or ""
+                refused = bool(res.get("refused"))
+                answer_mode = res.get("mode")
+                n_cites = len(citations)
+                if refused:
+                    grounded = case.min_sources == 0
+                else:
+                    grounded = n_cites >= case.min_sources
+                grounded_count += 1 if grounded else 0
+                # 资料外诚实处理：应拒答且未伪造引用
+                if is_oos:
+                    oos_ok = bool(refused and n_cites == 0)
+                ok = hit_ok and grounded
+            else:
+                ok = hit_ok
+
+            # 11 条机器规则（编号 / 名称与智矿云一致，判定按甘谷云路字段适配）
+            rules = _eval_rules(
+                is_oos=is_oos,
+                with_answer=with_answer,
+                hit=hit_ok,
+                grounded=grounded,
+                oos_ok=oos_ok,
+                refused=refused,
+                n_cites=n_cites,
+                answer=full_answer,
+                top1_score=top1_score,
+                top_scores=top_scores,
+                citations=citations,
+                expect_keywords=expect,
+                mode=answer_mode,
+            )
 
             detail: dict = {
                 "case_no": case.case_no,
@@ -219,37 +441,24 @@ def run_eval(
                 "hit": hit_ok,
                 "rules": rules,
                 "top1": hits[0]["source_name"] if hits else None,
-                "top_scores": [
-                    {"source": hit["source_name"], "score": hit["score"]} for hit in hits[:3]
-                ],
+                "top_scores": top_scores,
+                # 以下为新增字段（规则判定输入）；原有 hit / grounded / top1 等字段语义不变
+                "top1_score": top1_score,
+                "oos_ok": oos_ok,
+                "refused": refused,
+                "n_cites": n_cites,
+                "grounded": grounded,
             }
 
             if with_answer:
-                res = knowledge.answer_question(db, case.question, k)
-                citations = res.get("citations") or []
-                if res.get("refused"):
-                    grounded = case.min_sources == 0
-                else:
-                    grounded = len(citations) >= case.min_sources
-                grounded_count += 1 if grounded else 0
-                ok = hit_ok and grounded
-                if case.min_sources == 0:
-                    rules.append({"name": "资料外拒答", "ok": bool(res.get("refused"))})
-                else:
-                    rules.append({"name": f"引用≥{case.min_sources}条", "ok": grounded})
                 detail.update(
                     {
-                        "grounded": grounded,
-                        "citation_count": len(citations),
+                        "citation_count": n_cites,
                         "citations": [c.get("source") for c in citations][:5],
-                        "mode": res.get("mode"),
-                        "answer": (res.get("answer") or "")[:300],
+                        "mode": answer_mode,
+                        "answer": full_answer[:300],
                     }
                 )
-            else:
-                grounded = None
-                ok = hit_ok
-                detail["grounded"] = None
 
             detail["passed"] = ok
             detail["latency_ms"] = int((time.perf_counter() - case_t0) * 1000)
@@ -279,6 +488,24 @@ def run_eval(
         run.detail = results
         db.commit()
         db.refresh(run)
+
+        # 11 条机器规则汇总（瞬态属性，不落库）：detail 已逐题带上 rules；
+        # 异步任务 result 直接取这里的 summary / rows，保证三处接口口径一致。
+        rules_summary, machine_pass_rate = aggregate_rules(results)
+        run.summary = {
+            "total": len(cases),
+            "passed": passed,
+            "hit_count": hit_count,
+            "grounded_count": grounded_count,
+            "rules_summary": rules_summary,
+            "machine_pass_rate": machine_pass_rate,
+            "mode": run.mode,
+            "k": run.k,
+            "with_answer": with_answer,
+            "run_name": run.run_name,
+            "duration_ms": run.duration_ms,
+        }
+        run.rows = results
         return run
     except Exception:
         db.rollback()
@@ -387,6 +614,15 @@ def _run_eval_job(
                     "hit_count": run.hit_count,
                     "grounded_count": run.grounded_count,
                     "duration_ms": run.duration_ms,
+                    # 新增：规则矩阵 / 逐题结果 / 规则元信息，供前端汇总面板、报告导出与 A/B 对比
+                    "mode": run.mode,
+                    "k": run.k,
+                    "with_answer": bool(run.with_answer),
+                    "run_name": run.run_name,
+                    "created_at": run.created_at.isoformat() if run.created_at else None,
+                    "summary": getattr(run, "summary", None) or {},
+                    "rows": getattr(run, "rows", None) or (run.detail or []),
+                    "rule_meta": rule_meta(),
                 },
             },
         )

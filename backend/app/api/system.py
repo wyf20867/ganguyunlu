@@ -16,6 +16,42 @@ from app.services.common import fmt_dt
 
 router = APIRouter(prefix="/system", tags=["系统管理"])
 
+# ---- 审计日志中文文案（历史数据存的是英文动作码，统一在此翻译，不改库） ----
+ACTION_LABELS = {
+    "login": "用户登录",
+    "agent_run": "智能问答",
+    "delete_session": "删除问答会话",
+    "create_inspection": "新增巡查记录",
+    "extract": "智能抽取",
+    "upload_track": "上传轨迹文件",
+    "upload_photos": "上传现场照片",
+    "attach": "挂接路段单元",
+    "confirm": "确认入库",
+    "reject": "退回记录",
+    "delete_inspection": "删除巡查记录",
+    "suggest": "生成养护建议",
+    "review_plan": "复核养护计划",
+    "approve": "审核通过",
+    "force_manual": "强制人工复核",
+    "create_work_order": "新建工单",
+    "work_order_status": "更新工单状态",
+    "export": "导出报表",
+    "create_user": "新增用户",
+    "update_user": "编辑用户",
+    "delete_user": "删除用户",
+}
+BIZ_TYPE_LABELS = {
+    "operation": "系统操作",
+    "plan": "养护计划",
+    "record": "巡查记录",
+    "inspection": "巡查记录",
+    "work_order": "工单",
+    "user": "用户管理",
+    "knowledge": "知识库",
+}
+STATUS_LABELS = {"0": "待确认", "1": "已确认", "2": "已派工", "3": "已驳回"}
+RESULT_LABELS = {0: "成功", 1: "失败", 2: "权限不足"}
+
 
 @router.get("/users", summary="用户列表")
 def list_users(
@@ -141,16 +177,34 @@ def audit_logs(
     operations = list(db.scalars(op_stmt.order_by(OperationLog.id.desc()).limit(200)))
 
     merged = []
+    # 操作人 ID → 姓名/账号，避免审计表里只显示数字
+    actor_ids = {row.operator_id for row in reviews} | {row.actor_id for row in operations}
+    actor_names = {
+        uid: (real_name or username)
+        for uid, username, real_name in db.execute(select(User.id, User.username, User.real_name).where(User.id.in_(actor_ids)))
+    } if actor_ids else {}
+
+    def _status_text(value) -> str:
+        if value is None or value == "":
+            return "无"
+        return STATUS_LABELS.get(str(value), str(value))
+
     for row in reviews:
+        parts = [f"状态：{_status_text(row.from_status)} → {_status_text(row.to_status)}"]
+        if row.comment:
+            parts.append(f"备注：{row.comment}")
         merged.append(
             {
                 "source": "review",
                 "time": fmt_dt(row.created_at),
                 "action": row.action,
+                "action_label": ACTION_LABELS.get(row.action, row.action),
                 "biz_type": row.biz_type,
+                "biz_type_label": BIZ_TYPE_LABELS.get(row.biz_type, row.biz_type or "—"),
                 "target": row.biz_id,
                 "operator_id": row.operator_id,
-                "detail": f"{row.from_status or '-'} → {row.to_status or '-'}；{row.comment or ''}",
+                "operator_name": actor_names.get(row.operator_id, "未知用户"),
+                "detail": "｜".join(parts),
             }
         )
     for row in operations:
@@ -159,10 +213,16 @@ def audit_logs(
                 "source": "operation",
                 "time": fmt_dt(row.created_at),
                 "action": row.action,
+                "action_label": ACTION_LABELS.get(row.action, row.action),
                 "biz_type": "operation",
+                "biz_type_label": "系统操作",
                 "target": row.target,
                 "operator_id": row.actor_id,
-                "detail": f"trace={row.trace_id} result={row.result} latency={row.latency_ms or 0}ms",
+                "operator_name": actor_names.get(row.actor_id, "未知用户"),
+                "detail": (
+                    f"追踪号：{row.trace_id}｜结果：{RESULT_LABELS.get(row.result, '未知')}"
+                    f"｜耗时：{row.latency_ms or 0} 毫秒"
+                ),
             }
         )
     merged.sort(key=lambda item: item["time"] or "", reverse=True)

@@ -60,13 +60,16 @@ class UserUpdate(BaseModel):
 
 # ---------------- 巡查 ----------------
 class InspectionCreate(BaseModel):
-    route_code: str = Field(..., min_length=3, max_length=10)
+    # 口语化录入：路线/桩号可不填，由后端从 raw_text 自动识别（识别不到时置空，抽取/确认阶段再补）
+    route_code: str | None = Field(None, min_length=3, max_length=10)
     raw_text: str = Field(..., min_length=5, max_length=5000)
     stk_raw: str | None = Field(None, max_length=20)
     inspector: str | None = Field(None, max_length=50)
     inspect_time: datetime | None = None
     photo_count: int = Field(0, ge=0, le=99)
     track_file: str | None = Field(None, max_length=200)
+    # 上传接口暂存的照片文件名（tmp_ 前缀），创建记录时归档为 {record_id}_{n}
+    photo_files: list[str] = Field(default_factory=list)
 
 
 class QuantityModel(BaseModel):
@@ -243,6 +246,11 @@ class AgentRunRequest(BaseModel):
     force_local: bool = False
     rag_mode: str | None = Field(None, description="None=单链路（RAG 知识检索 + 业务工具统一编排）；no_rag=关闭知识检索")
     session_no: str | None = Field(None, max_length=40, description="会话分组号；同一次连续对话共享")
+    thinking: bool = Field(False, description="深度思考：复盘推理路径（额外轻量调用，失败不影响回答）")
+    history: list[dict] | None = Field(None, description="前端回灌的多轮上下文 [{role,content}]，最多保留最近 20 条")
+    mode: str = Field("quick", description="thinking=思考模式（含推理复盘）/ quick=快速回答；前端显式传值")
+    tool_source: str = Field("local", description="local=本地工具层 / mcp=经 MCP 协议 tools/call 调用工具")
+    mcp_transport: str = Field("inprocess", description="MCP 传输方式：inprocess / http / stdio")
 
 
 class AgentStepOut(ORMModel):

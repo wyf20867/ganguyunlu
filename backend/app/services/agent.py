@@ -9,6 +9,7 @@ import json
 import logging
 import re
 import time
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import datetime
 from typing import Any
@@ -232,6 +233,367 @@ def _tool_metrics(db: Session, args: dict) -> dict:
     }
 
 
+# ---------------- 外部工具（LangChain 生态同款数据源） ----------------
+_URLOPEN_TIMEOUT = 8
+
+# Open-Meteo WMO 天气代码 → 中文描述（覆盖常用代码）
+_WMO_CODES = {
+    0: "晴", 1: "大致晴", 2: "多云", 3: "阴", 45: "雾", 48: "雾凇",
+    51: "小毛毛雨", 53: "毛毛雨", 55: "大毛毛雨",
+    61: "小雨", 63: "中雨", 65: "大雨", 66: "冻雨", 67: "强冻雨",
+    71: "小雪", 73: "中雪", 75: "大雪", 77: "雪粒",
+    80: "小阵雨", 81: "阵雨", 82: "强阵雨",
+    85: "小阵雪", 86: "大阵雪", 95: "雷阵雨", 96: "雷阵雨伴冰雹", 99: "强雷阵雨伴冰雹",
+}
+
+
+def _http_json(url: str, payload: dict | None = None, headers: dict | None = None) -> dict:
+    """极简 HTTP JSON 客户端（stdlib，避免引入重依赖），超时返回明确错误。"""
+    import urllib.error
+    import urllib.request
+
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers=headers or {}, method="POST" if data else "GET")
+    with urllib.request.urlopen(req, timeout=_URLOPEN_TIMEOUT) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+# 项目服务区常用城市内置坐标（Open-Meteo 的 GeoNames 数据对县级地名覆盖差，
+# 例如「甘谷」会命中广西同名地，因此本地优先、API 兜底）
+_BUILTIN_CITIES: dict[str, tuple[float, float]] = {
+    "甘谷县": (34.7475, 105.3253),
+    "甘谷": (34.7475, 105.3253),
+    "天水市": (34.5795, 105.7424),
+    "天水": (34.5795, 105.7424),
+    "兰州": (36.0611, 103.8343),
+    "兰州市": (36.0611, 103.8343),
+    "秦安县": (34.8589, 105.6687),
+    "武山县": (34.7272, 104.8853),
+    "清水县": (34.7528, 106.1372),
+    "张家川": (34.9928, 106.2086),
+    # 直辖市与主要城市（GeoNames 不含「北京市」等带行政后缀的写法）
+    "北京市": (39.9042, 116.4074),
+    "北京": (39.9042, 116.4074),
+    "上海市": (31.2304, 121.4737),
+    "上海": (31.2304, 121.4737),
+    "天津市": (39.0842, 117.2009),
+    "天津": (39.0842, 117.2009),
+    "重庆市": (29.5630, 106.5516),
+    "重庆": (29.5630, 106.5516),
+    "西安市": (34.3416, 108.9398),
+    "西安": (34.3416, 108.9398),
+}
+
+
+def _geocode_city(city: str) -> tuple[float, float] | None:
+    """Open-Meteo 地理编码兜底：中文查询限定中国、多候选取人口最多者；
+    「北京市/西安市」这类带行政后缀的写法自动去后缀重试（GeoNames 不收录后缀写法）。"""
+    candidates = [city]
+    stripped = re.sub(r"(市|县|区|自治州|地区|盟)$", "", city)
+    if stripped and stripped != city and stripped not in candidates:
+        candidates.append(stripped)
+    has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in city)
+    for q in candidates:
+        geo = _http_json(
+            "https://geocoding-api.open-meteo.com/v1/search"
+            f"?name={urllib.parse.quote(q)}&count=5&language=zh&format=json"
+        )
+        hits = geo.get("results") or []
+        if has_cjk:
+            # 中文查询只认中国境内，避免「上海市」命中美国同名地
+            hits = [h for h in hits if h.get("country_code") == "CN"]
+        if hits:
+            best = max(hits, key=lambda h: h.get("population") or 0)
+            return best["latitude"], best["longitude"]
+    return None
+
+
+def _tool_weather(db: Session, args: dict) -> dict:
+    """查询城市未来几天天气预报（Open-Meteo，免费无 Key）。
+
+    用途：判断施工窗口（降雨/低温不宜摊铺、灌缝），辅助工单排期。
+    """
+    city = str(args.get("city") or "甘谷县").strip() or "甘谷县"
+    days = min(max(int(args.get("days") or 3), 1), 7)
+    try:
+        loc = _BUILTIN_CITIES.get(city)
+        if loc is None:
+            loc = _geocode_city(city)
+        if loc is None:
+            return {
+                "city": city,
+                "error": (
+                    f"未找到城市「{city}」的天气数据。全国及全球城市均可查，"
+                    "请改用常见写法重试（如「北京」「西安」，或「甘谷县」「天水市」）"
+                ),
+            }
+        forecast = _http_json(
+            "https://api.open-meteo.com/v1/forecast"
+            f"?latitude={loc[0]}&longitude={loc[1]}"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max"
+            f"&timezone=Asia%2FShanghai&forecast_days={days}"
+        )
+        daily = forecast.get("daily") or {}
+        rows = []
+        for i, date in enumerate(daily.get("time", [])):
+            code = (daily.get("weather_code") or [None])[i]
+            rows.append({
+                "date": date,
+                "weather": _WMO_CODES.get(code, f"代码{code}"),
+                "temp_min_c": (daily.get("temperature_2m_min") or [None])[i],
+                "temp_max_c": (daily.get("temperature_2m_max") or [None])[i],
+                "precip_mm": (daily.get("precipitation_sum") or [None])[i],
+                "wind_max_kmh": (daily.get("wind_speed_10m_max") or [None])[i],
+            })
+        rain_days = sum(1 for r in rows if (r["precip_mm"] or 0) >= 1)
+        return {
+            "city": city,
+            "days": rows,
+            "construction_hint": (
+                f"未来 {days} 天有 {rain_days} 天降水≥1mm；"
+                + ("降水日不宜进行灌缝/摊铺等对天气敏感作业，建议安排坑槽修补等应急类工序。"
+                   if rain_days else "无明显降水，适合安排路面修补、灌缝等室外作业。")
+            ),
+            "source": "Open-Meteo",
+        }
+    except Exception as exc:  # 网络不可达等
+        logger.warning("weather tool failed: %s", exc)
+        return {"city": city, "error": f"天气服务暂不可达（{exc.__class__.__name__}），请稍后重试"}
+
+
+# ---- APISpace 工具（天气预警 + 分钟级降水，共用统一 Token；未配置 Token 时对模型自动隐藏） ----
+
+_APISPACE_HEADERS = {
+    "X-APISpace-Token": settings.apispace_token,
+    "Authorization-Type": "apikey",
+}
+
+
+def _apispace_get(url: str) -> dict:
+    """APISpace 统一 GET：4xx 时解析返回体里的中文错误原因（如「尚未购买该 API」）。"""
+    import urllib.error
+    try:
+        return _http_json(url, headers=_APISPACE_HEADERS)
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8"))
+            msg = body.get("msg_zh") or body.get("msg") or f"HTTP {exc.code}"
+        except Exception:  # 返回体不是 JSON 时按状态码透传
+            raise exc
+        raise ValueError(msg) from exc
+
+
+def _resolve_city_lonlat(city: str) -> tuple[float, float] | None:
+    """城市名 → (经度, 纬度)。内置坐标优先，GeoNames 兜底；APISpace 天气接口仅限国内。"""
+    loc = _BUILTIN_CITIES.get(city)
+    if loc is not None:
+        return loc[1], loc[0]  # 内置表是 (lat, lon)，APISpace 要 (lon, lat)
+    geo = _geocode_city(city)
+    if geo is None:
+        return None
+    return geo[1], geo[0]
+
+
+def _tool_weather_alert(db: Session, args: dict) -> dict:
+    """查询城市当前生效中的天气预警（APISpace，数据来自国家预警中心）。
+
+    用途：汛期边坡/桥涵风险提醒、暴雨/大风/寒潮等预警下的停工避险建议。
+    预警类型覆盖台风、暴雨、暴雪、大风、高温、雷电、大雾、寒潮等 16 种基础类型，
+    外加地质灾害、山洪灾害、城市内涝、洪水灾害、持续低温等 30 种扩展类型。
+    """
+    if not settings.apispace_token:
+        return {"error": "未配置 APISPACE_TOKEN：请在 .env 中添加（注册 apispace.com 后在控制台-访问控制获取），配置后重启服务生效"}
+    city = str(args.get("city") or "甘谷县").strip() or "甘谷县"
+    try:
+        lonlat = _resolve_city_lonlat(city)
+        if lonlat is None:
+            return {"city": city, "error": f"未找到城市「{city}」的坐标，请改用常见写法（如 甘谷县/北京/西安）"}
+        data = _apispace_get(
+            f"https://eolink.o.apispace.com/467456/weather/v001/alarm?lonlat={lonlat[0]},{lonlat[1]}"
+        )
+        result = data.get("result") if isinstance(data, dict) else None
+        alarms_raw = None
+        if isinstance(result, dict):
+            for key in ("alerts", "alarmList", "warnings", "list", "alarms"):
+                if isinstance(result.get(key), list):
+                    alarms_raw = result[key]
+                    break
+        elif isinstance(result, list):
+            alarms_raw = result
+        if alarms_raw is None:
+            # 未知响应结构时保留原文片段，保证模型仍能读到预警内容
+            excerpt = json.dumps(data, ensure_ascii=False)[:500]
+            return {"city": city, "alarms": [], "note": "预警接口返回了非预期结构", "raw": excerpt, "source": "APISpace 天气预警"}
+        alarms = []
+        for a in alarms_raw:
+            if not isinstance(a, dict):
+                continue
+            alarms.append({
+                "title": a.get("alarmTitle") or a.get("title") or "",
+                "type": a.get("alarmType") or a.get("type") or "",
+                "level": a.get("alarmLevel") or a.get("level") or "",
+                "content": (a.get("alarmContent") or a.get("content") or "")[:200],
+                "publish_time": a.get("publishTime") or a.get("publish_time") or "",
+                "source": a.get("source") or "国家预警中心",
+            })
+        hint = (
+            "当前有生效预警：存在降雨/大风/低温风险，边坡巡查、高处与临水作业注意避险，"
+            "沥青摊铺、灌缝等对天气敏感的工序建议顺延。" if alarms
+            else "当前无生效天气预警，可正常安排巡查与养护作业（仍请结合逐日天气确认）。"
+        )
+        return {"city": city, "alarm_count": len(alarms), "alarms": alarms, "construction_hint": hint, "source": "APISpace 天气预警（国家预警中心）"}
+    except ValueError as exc:
+        logger.warning("weather_alert tool failed: %s", exc)
+        return {"city": city, "error": f"天气预警接口错误：{exc}（若提示「尚未购买该 API」，需管理员登录 apispace.com 在天气预警接口页点「免费试用」订阅后再试）"}
+    except Exception as exc:
+        logger.warning("weather_alert tool failed: %s", exc)
+        return {"city": city, "error": f"天气预警服务暂不可达（{exc.__class__.__name__}），请稍后重试"}
+
+
+def _tool_rain_nowcast(db: Session, args: dict) -> dict:
+    """查询地点未来 2 小时分钟级降水预报（APISpace，公里级雷达外推）。
+
+    用途：灌缝、裂缝修补、标线施划等「怕雨」工序的精细施工窗口判断——
+    下一场雨几点开始、几点停、雨最大多大，粒度比逐日预报细得多。
+    """
+    if not settings.apispace_token:
+        return {"error": "未配置 APISPACE_TOKEN：请在 .env 中添加（注册 apispace.com 后在控制台-访问控制获取），配置后重启服务生效"}
+    city = str(args.get("city") or "甘谷县").strip() or "甘谷县"
+    try:
+        lonlat = _resolve_city_lonlat(city)
+        if lonlat is None:
+            return {"city": city, "error": f"未找到城市「{city}」的坐标，请改用常见写法（如 甘谷县/北京/西安）"}
+        data = _apispace_get(
+            f"https://eolink.o.apispace.com/678678/high_res/v001/nowcasting?lonlat={lonlat[0]},{lonlat[1]}"
+        )
+        status = data.get("status") if isinstance(data, dict) else None
+        if status != 0:
+            # 41=无雷达覆盖 62=雷达数据未更新；其余按原文透传
+            return {
+                "city": city,
+                "error": f"分钟级降水服务暂不可用（status={status}: {data.get('message', '未知原因')}），建议改用 query_weather 查逐日预报",
+            }
+        result = data.get("result") or {}
+        series = [float(v) for v in (result.get("series") or [])]
+        summary = {
+            "city": city,
+            "text": result.get("text"),
+            "desc": result.get("msg"),  # 官方短临描述，如「约5分钟后雨停,之后也不会下了」
+            "start_time": result.get("startTime"),
+            "end_time": result.get("endTime"),
+            "source": "APISpace 分钟级降水预报",
+        }
+        if not series or all(v < 0.1 for v in series):
+            summary["construction_hint"] = "未来 2 小时无降水，适合进行灌缝、坑槽修补、标线施划等怕雨工序。"
+            return summary
+        rain_minutes = [i for i, v in enumerate(series) if v >= 0.1]
+        first, last = rain_minutes[0], rain_minutes[-1]
+        peak = max(series)
+        peak_at = series.index(peak)
+        summary.update({
+            "rain_start_min": first,
+            "rain_end_min": last,
+            "peak_intensity_mm_h": round(peak, 2),
+            "peak_at_min": peak_at,
+            "wet_minutes": len(rain_minutes),
+        })
+        if first > 0:
+            summary["construction_hint"] = (
+                f"约 {first} 分钟后开始降雨（雨强峰值 {peak:.1f}mm/h 出现在第 {peak_at} 分钟，约 {last} 分钟后转小/停止）："
+                f"当前是抢工窗口，{first} 分钟内的短平快工序可继续，摊铺/灌缝等需成型的工序建议等雨停后再开始。"
+            )
+        else:
+            summary["construction_hint"] = (
+                f"正在降雨（峰值 {peak:.1f}mm/h，约 {last} 分钟后转小/停止）："
+                "不宜进行摊铺、灌缝等对天气敏感作业，可先安排室内准备工作或雨后坑槽排查。"
+            )
+        return summary
+    except ValueError as exc:
+        logger.warning("rain_nowcast tool failed: %s", exc)
+        return {"city": city, "error": f"分钟级降水接口错误：{exc}（若提示「尚未购买该 API」，需管理员登录 apispace.com 在分钟级降水预报接口页点「免费试用」订阅后再试）"}
+    except Exception as exc:
+        logger.warning("rain_nowcast tool failed: %s", exc)
+        return {"city": city, "error": f"分钟级降水服务暂不可达（{exc.__class__.__name__}），请稍后重试"}
+
+
+def _search_bocha(query: str, max_results: int) -> list[dict]:
+    """博查搜索（bochaai.com，国内直连，手机号注册，AI 搜索专用）。"""
+    data = _http_json(
+        "https://api.bochaai.com/v1/web-search",
+        payload={"query": query, "summary": True, "count": max_results},
+        headers={"Authorization": f"Bearer {settings.bocha_api_key}", "Content-Type": "application/json"},
+    )
+    pages = ((data.get("data") or {}).get("webPages") or {}).get("value") or []
+    return [
+        {"title": r.get("name", ""), "url": r.get("url", ""), "snippet": (r.get("summary") or r.get("snippet") or "")[:300]}
+        for r in pages[:max_results]
+    ]
+
+
+def _search_zhipu(query: str, max_results: int) -> list[dict]:
+    """智谱 web_search（bigmodel.cn，国内直连，手机号注册）。"""
+    data = _http_json(
+        "https://open.bigmodel.cn/api/paas/v4/web_search",
+        payload={"search_engine": "search_std", "search_query": query, "count": max_results},
+        headers={"Authorization": f"Bearer {settings.zhipu_api_key}", "Content-Type": "application/json"},
+    )
+    items = data.get("search_result") or []
+    return [
+        {"title": r.get("title") or r.get("media", ""), "url": r.get("link") or r.get("url", ""), "snippet": (r.get("content") or "")[:300]}
+        for r in items[:max_results]
+    ]
+
+
+def _search_tavily(query: str, max_results: int) -> list[dict]:
+    """Tavily（LangChain 官方推荐；国内官网被墙，API 可直连，但注册需要网络条件）。"""
+    data = _http_json(
+        "https://api.tavily.com/search",
+        payload={"query": query, "max_results": max_results, "search_depth": "basic"},
+        headers={"Authorization": f"Bearer {settings.tavily_api_key}", "Content-Type": "application/json"},
+    )
+    return [
+        {"title": r.get("title", ""), "url": r.get("url", ""), "snippet": (r.get("content") or "")[:300]}
+        for r in (data.get("results") or [])[:max_results]
+    ]
+
+
+# 可选搜索供应商：按 .env 中配置了哪个 Key 自动选择（顺序即优先级）
+_SEARCH_PROVIDERS = [
+    ("bocha", "BOCHA_API_KEY", lambda: settings.bocha_api_key, _search_bocha),
+    ("zhipu", "ZHIPU_API_KEY", lambda: settings.zhipu_api_key, _search_zhipu),
+    ("tavily", "TAVILY_API_KEY", lambda: settings.tavily_api_key, _search_tavily),
+]
+
+
+def _tool_web_search(db: Session, args: dict) -> dict:
+    """联网搜索（多供应商：博查/智谱/Tavily，按已配置的 Key 自动选择）。
+
+    用途：查询规范更新、行业新闻等知识库之外的信息。
+    国内环境推荐博查（bochaai.com，手机号注册、直连）；智谱 bigmodel.cn 亦可。
+    """
+    query = str(args.get("query") or "").strip()
+    if not query:
+        return {"error": "缺少 query 参数"}
+    provider = next(((n, k, f) for n, k, getter, f in _SEARCH_PROVIDERS if getter()), None)
+    if provider is None:
+        return {
+            "error": (
+                "未配置搜索 API Key：请在 .env 中添加 BOCHA_API_KEY（推荐，国内直连申请：bochaai.com）"
+                "或 ZHIPU_API_KEY（bigmodel.cn），也可用 TAVILY_API_KEY（tavily.com，官网国内被墙需自备网络条件），"
+                "配置后重启服务生效"
+            ),
+            "results": [],
+        }
+    name, _, func = provider
+    max_results = min(max(int(args.get("max_results") or 3), 1), 5)
+    try:
+        results = func(query, max_results)
+        return {"query": query, "results": results, "source": name}
+    except Exception as exc:
+        logger.warning("web_search(%s) failed: %s", name, exc)
+        return {"query": query, "error": f"搜索服务（{name}）暂不可达（{exc.__class__.__name__}），请稍后重试", "results": []}
+
+
 TOOLS: dict[str, dict] = {
     "search_knowledge": {
         "description": "检索规范条文与已上传资料，返回片段、来源、条款号和相关度分数（基础单次检索）",
@@ -281,6 +643,42 @@ TOOLS: dict[str, dict] = {
         "roles": {"admin", "approver"},
         "func": _tool_metrics,
     },
+    "query_weather": {
+        "description": (
+            "查询城市未来几天天气预报（外部服务 Open-Meteo，免费）。支持全国及全球城市，"
+            "如甘谷县、北京、西安、东京等。用于判断施工窗口：降水/低温/大风天气不宜摊铺、灌缝，需调整工单排期。"
+        ),
+        "parameters": {"city": "可选：城市名，默认甘谷县", "days": "可选：1-7 天，默认 3"},
+        "roles": {"admin", "technician", "approver", "viewer"},
+        "func": _tool_weather,
+    },
+    "query_weather_alert": {
+        "description": (
+            "查询城市当前生效中的天气预警（APISpace，数据来自国家预警中心）：暴雨/大风/寒潮/雷电/"
+            "地质灾害/山洪等 46 种预警。用于汛期风险提醒、极端天气下的停工避险与工单排期调整。"
+        ),
+        "parameters": {"city": "可选：城市名，默认甘谷县"},
+        "roles": {"admin", "technician", "approver", "viewer"},
+        "func": _tool_weather_alert,
+    },
+    "query_rain_nowcast": {
+        "description": (
+            "查询城市未来 2 小时分钟级降水预报（APISpace，公里级雷达外推）：下一场雨几点开始、"
+            "几点停、雨最大多大。用于灌缝/裂缝修补/标线施划等怕雨工序的精细施工窗口判断。"
+        ),
+        "parameters": {"city": "可选：城市名，默认甘谷县"},
+        "roles": {"admin", "technician", "approver", "viewer"},
+        "func": _tool_rain_nowcast,
+    },
+    "web_search": {
+        "description": (
+            "联网搜索最新信息（多数据源：博查/智谱/Tavily，自动选择已配置的供应商）。"
+            "用于查询知识库中没有的时效性内容：规范更新、行业政策、新技术等。"
+        ),
+        "parameters": {"query": "搜索关键词", "max_results": "可选：1-5 条，默认 3"},
+        "roles": {"admin", "technician", "approver", "viewer"},
+        "func": _tool_web_search,
+    },
 }
 
 
@@ -321,6 +719,20 @@ _PARAM_SCHEMAS: dict[str, dict] = {
     },
     "calculate_metrics": {
         "window_days": {"type": "integer", "description": "统计窗口天数，默认 30", "minimum": 1, "maximum": 365},
+    },
+    "query_weather": {
+        "city": {"type": "string", "description": "城市名，支持全国及全球城市，如 甘谷县/北京/西安，默认甘谷县"},
+        "days": {"type": "integer", "description": "预报天数 1-7，默认 3", "minimum": 1, "maximum": 7},
+    },
+    "query_weather_alert": {
+        "city": {"type": "string", "description": "城市名，如 甘谷县/天水市/北京，默认甘谷县"},
+    },
+    "query_rain_nowcast": {
+        "city": {"type": "string", "description": "城市名，如 甘谷县/天水市/北京，默认甘谷县"},
+    },
+    "web_search": {
+        "query": {"type": "string", "description": "搜索关键词", "required": True},
+        "max_results": {"type": "integer", "description": "返回条数 1-5，默认 3", "minimum": 1, "maximum": 5},
     },
 }
 
@@ -547,15 +959,104 @@ def _compose_answer(query: str, steps: list[dict], planner: str) -> tuple[str, l
     return "\n".join(lines), citations, status
 
 
-def _execute_step(index: int, tool_name: str, args: dict, actor_id: int) -> dict:
-    """执行单个工具：独立线程 + 单工具超时；失败只记录，不抛出到整个运行。"""
+def _tool_call(tool_name: str, args: dict, actor_id: int, tool_source: str = "local", role: str | None = None) -> dict:
+    """统一工具执行入口，对齐智矿云的「本地工具层 / MCP 工具源」双通道。
+
+    - local：直调 execute_tool（原有链路，零额外开销）
+    - mcp：走 MCP 协议 tools/call（含 initialize 握手与角色过滤），再把 text 还原成结构化结果
+    """
+    if tool_source != "mcp":
+        return execute_tool(tool_name, args, actor_id)
+    from types import SimpleNamespace
+
+    from app.mcp.client import InProcessTransport, MCPClient
+
+    actor = SimpleNamespace(
+        id=actor_id, username="mcp", real_name="MCP", role=role or "viewer", status=1
+    )
+    client = MCPClient(InProcessTransport(user=actor))
+    client.initialize()
+    result = client.call_tool(tool_name, args)
+    if isinstance(result, dict) and "content" in result:
+        text = "".join(
+            part.get("text") or "" for part in result["content"] if isinstance(part, dict)
+        )
+        try:
+            return json.loads(text)
+        except (ValueError, TypeError):
+            return {"raw": text, "isError": result.get("isError")}
+    return result
+
+
+def _chat_with_events(cfg: LLMConfig, messages, specs, temperature, timeout, emit, use_stream: bool = True) -> tuple[dict | None, bool]:
+    """真·token 流式调用：逐 token 推 answer_delta / thinking，流式失败自动回退非流式。
+
+    返回 (OpenAI 风格完整响应, 是否已向前端推过回答片段)。
+    use_stream=False 时直接走非流式 chat（普通 /run 接口与单测使用）。
+    """
+    if not use_stream:
+        return llm.chat(cfg, messages, tools=specs, temperature=temperature, timeout=timeout), False
+    streamed = False
+    response: dict | None = None
+    try:
+        for event in llm.chat_stream(
+            cfg, messages, tools=specs, temperature=temperature, timeout=timeout
+        ):
+            kind = event.get("kind")
+            if kind == "content":
+                emit("answer_delta", {"delta": event.get("delta") or ""})
+                streamed = True
+            elif kind == "reasoning":
+                emit("thinking", {"delta": event.get("delta") or ""})
+            elif kind == "tool_calls":
+                if streamed:
+                    emit("answer_reset", {})  # 模型先吐文本又决定调工具：撤回已展示的片段
+                    streamed = False
+            elif kind == "done":
+                response = event.get("response")
+            elif kind == "error":
+                raise RuntimeError(event.get("message") or "流式链路不可用")
+    except Exception as exc:  # noqa: BLE001 —— 流式不可用时必须无缝回退
+        logger.info("agent 流式链路回退非流式：%s", exc)
+        if streamed:
+            emit("answer_reset", {})
+        return (
+            llm.chat(cfg, messages, tools=specs, temperature=temperature, timeout=timeout),
+            False,
+        )
+    if response is None:
+        return (
+            llm.chat(cfg, messages, tools=specs, temperature=temperature, timeout=timeout),
+            False,
+        )
+    return response, streamed
+
+
+def _execute_step(
+    index: int, tool_name: str, args: dict, actor_id: int,
+    tool_source: str = "local", role: str | None = None,
+    on_event=None,
+) -> dict:
+    """执行单个工具：独立线程 + 单工具超时；失败只记录，不抛出到整个运行。
+
+    执行前后通过 on_event 推 tool / tool_result / progress，实现智矿云式实时执行过程。
+    """
+    def emit(event: str, data: dict) -> None:
+        if on_event:
+            try:
+                on_event(event, data)
+            except Exception:  # noqa: BLE001 —— 事件推送失败不影响工具执行
+                logger.debug("agent 事件推送失败：%s", event)
+
+    safe_args = {k: v for k, v in args.items() if k.lower() not in ("token", "key", "secret", "password")}
+    emit("tool", {"name": tool_name, "args": safe_args, "source": tool_source, "state": "running"})
     tool_started = time.perf_counter()
     pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent-tool")
     try:
-        future = pool.submit(execute_tool, tool_name, args, actor_id)
+        future = pool.submit(_tool_call, tool_name, args, actor_id, tool_source, role)
         try:
             output = future.result(timeout=settings.agent_tool_timeout)
-            return {
+            record = {
                 "step_index": index,
                 "tool": tool_name,
                 "args": args,
@@ -565,40 +1066,37 @@ def _execute_step(index: int, tool_name: str, args: dict, actor_id: int) -> dict
             }
         except FutureTimeout:
             future.cancel()
-            return {
-                "step_index": index,
-                "tool": tool_name,
-                "args": args,
-                "status": 1,
-                "output": None,
-                "latency_ms": int((time.perf_counter() - tool_started) * 1000),
+            record = {
+                "step_index": index, "tool": tool_name, "args": args, "status": 1,
+                "output": None, "latency_ms": int((time.perf_counter() - tool_started) * 1000),
                 "error": f"工具执行超时（>{settings.agent_tool_timeout}s）",
             }
         except BizError as exc:
-            return {
-                "step_index": index,
-                "tool": tool_name,
-                "args": args,
+            record = {
+                "step_index": index, "tool": tool_name, "args": args,
                 "status": 2 if exc.code == CODE_FORBIDDEN else 1,
-                "output": None,
-                "latency_ms": int((time.perf_counter() - tool_started) * 1000),
+                "output": None, "latency_ms": int((time.perf_counter() - tool_started) * 1000),
                 "error": exc.message,
             }
         except Exception as exc:  # noqa: BLE001 - 工具失败必须记录，不能中断整个运行
-            return {
-                "step_index": index,
-                "tool": tool_name,
-                "args": args,
-                "status": 1,
-                "output": None,
-                "latency_ms": int((time.perf_counter() - tool_started) * 1000),
+            record = {
+                "step_index": index, "tool": tool_name, "args": args, "status": 1,
+                "output": None, "latency_ms": int((time.perf_counter() - tool_started) * 1000),
                 "error": f"工具异常：{exc}",
             }
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+    ok = record["status"] == 0
+    brief = json.dumps(record["output"], ensure_ascii=False, default=str)[:300] if ok else (record.get("error") or "失败")
+    emit("tool_result", {"name": tool_name, "ok": ok, "content": brief, "latency_ms": record["latency_ms"]})
+    emit("progress", {"name": tool_name, "state": "done" if ok else "fail", "text": brief[:120]})
+    return record
 
 
-def _run_steps(steps: list[dict], actor_id: int) -> tuple[list[dict], str, bool]:
+def _run_steps(
+    steps: list[dict], actor_id: int, tool_source: str = "local",
+    role: str | None = None, on_event=None,
+) -> tuple[list[dict], str, bool]:
     """顺序执行本地规则计划，支持总超时与最大步数。返回执行明细、终止原因、是否超时终止。"""
     started = time.perf_counter()
     executed: list[dict] = []
@@ -609,7 +1107,7 @@ def _run_steps(steps: list[dict], actor_id: int) -> tuple[list[dict], str, bool]
         args = step.get("args") or {}
         if step.get("depends_on") == "top_distress":
             args = _route_health_to_knowledge(args, previous_outputs)
-        record = _execute_step(index, step["tool"], args, actor_id)
+        record = _execute_step(index, step["tool"], args, actor_id, tool_source, role, on_event)
         if record["status"] == 0:
             previous_outputs.append(record["output"])
         executed.append(record)
@@ -623,7 +1121,14 @@ TOOL_HINTS = {
     "calculate_metrics": "闭环率/工单指标/统计",
     "search_knowledge_rag": "规范条文/处置依据/技术标准（Agentic RAG 增强版，优先使用）",
     "search_knowledge": "简单单次检索（不需要迭代）",
+    "query_weather": "天气/降雨/气温/施工窗口（支持全国及全球城市）",
+    "web_search": "联网搜索知识库之外的最新信息：规范更新/行业政策（外部实时数据）",
 }
+
+# APISpace 工具提示词：仅在配置了统一 Token 后对模型可见（_system_prompt 按 TOOL_HINTS 裁剪）
+if settings.apispace_token:
+    TOOL_HINTS["query_weather_alert"] = "实时天气预警：当前有没有暴雨/大风/寒潮/地质灾害等生效预警（国家预警中心）"
+    TOOL_HINTS["query_rain_nowcast"] = "未来 2 小时分钟级降水：这场雨几点下几点停，灌缝/修补能不能抢在下雨前干完"
 
 SYSTEM_PROMPT_TEMPLATE = (
     "你是甘谷县道路智慧运维平台的智能助手（Agentic RAG 增强模式），只能通过工具获取事实，禁止编造数据或条文号。\n"
@@ -639,6 +1144,7 @@ SYSTEM_PROMPT_TEMPLATE = (
     "3. 同时涉及路况数据 → 先 query_route_health 拿病害类型，再 search_knowledge_rag 查处治规范\n"
     "\n"
     "【协同示例】用户问'X101 裂缝怎么处理' → query_route_health(X101) 拿 top_distress → search_knowledge_rag('X101 裂缝处治规范', distress_type='裂缝类') → 综合作答\n"
+    "用户问'最近适合修补吗/这几天天气' → query_weather(city='甘谷县', days=3)，结合 construction_hint 回答；问到规范更新、行业新闻等知识库没有的时效信息 → web_search\n"
     "\n"
     "【约束】只能调用上面列出的工具，列表之外的名称一律视为不存在；参数错误或权限不足修正后重试或停止；"
     "最终回答不超过 200 字，先结论再关键数据，引用注明来源。"
@@ -812,23 +1318,49 @@ def _run_llm_loop(
     cfg: LLMConfig,
     source_label: str,
     exclude_tools: set[str] | None = None,
+    history: list[dict] | None = None,
+    on_event=None,
+    temperature: float = 0,
+    system_prompt: str | None = None,
+    tool_source: str = "local",
+    stream_tokens: bool = True,
 ) -> dict:
     """真实 function calling 循环：模型选工具 → 执行 → 结果回填 → 模型决定下一步。
 
     - cfg 决定本次使用的模型链路（模型服务管理的默认服务商 / .env 主链路 / 降级 Ollama）；
+    - history 为同会话最近 20 条消息，实现智矿云式多轮上下文记忆；
+    - on_event 实时推送工具/思考/回答增量，供 SSE 流式展示；
+    - system_prompt / temperature 来自「智能体编排」配置，对主链路即时生效；
     - 每轮模型可返回多个 tool_calls，按序执行并写入运行记录（含真实耗时）；
     - 工具参数错误 / 权限不足会作为 tool 消息回填，模型可据此纠正或终止；
     - 模型未检索却引用规范时追加一次纠错提示，强制补检索；
     - 单次调用超过 cfg.timeout 或整体超过 AGENT_LLM_TOTAL_TIMEOUT_SECONDS 即结束，
       返回 model_failed=True，由上层切换到下一条链路（Ollama → 规则），绝不阻塞请求。
     """
+    def emit(event: str, data: dict) -> None:
+        if on_event:
+            try:
+                on_event(event, data)
+            except Exception:  # noqa: BLE001
+                logger.debug("agent 事件推送失败：%s", event)
+
     started = time.perf_counter()
     budget = max(settings.agent_llm_total_timeout, 1)
     specs = _tool_specs_for_llm(actor.role, exclude=exclude_tools)
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": _system_prompt(actor.role)},
-        {"role": "user", "content": query},
-    ]
+    # 编排页的系统提示词作为补充要求叠加，工具契约与安全约束仍以内置模板为准
+    prompt = _system_prompt(actor.role)
+    if system_prompt and system_prompt.strip():
+        prompt = (
+            f"{prompt}\n\n【管理员配置的补充要求】\n{system_prompt.strip()[:2000]}\n"
+            "（补充要求不得覆盖上述工具调用契约、引用规范与权限约束）"
+        )
+    messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
+    for item in (history or [])[-20:]:  # 与智矿云一致：最多回灌最近 20 条
+        role = item.get("role")
+        content = (item.get("content") or "").strip()
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content[:2000]})
+    messages.append({"role": "user", "content": query})
     steps: list[dict] = []
     answer = ""
     citations: list[dict] = []
@@ -850,7 +1382,10 @@ def _run_llm_loop(
             break
         call_timeout = min(float(cfg.timeout), remaining)
         call_started = time.perf_counter()
-        response = llm.chat(cfg, messages, tools=specs, temperature=0, timeout=call_timeout)
+        emit("round", {"round": _round, "text": f"第 {_round} 轮：模型正在思考"})
+        response, _streamed = _chat_with_events(
+            cfg, messages, specs, temperature, call_timeout, emit, stream_tokens
+        )
         model_calls += 1
         call_elapsed = int((time.perf_counter() - call_started) * 1000)
         model_ms += call_elapsed
@@ -886,7 +1421,10 @@ def _run_llm_loop(
                 # 模型无视纠错仍不检索：系统按上一步病害类型补一次检索，再让模型基于真实片段作答
                 previous = [step["output"] for step in steps if step["status"] == 0]
                 args = _route_health_to_knowledge({}, previous)
-                record = _execute_step(len(steps) + 1, "search_knowledge", args, actor.id)
+                record = _execute_step(
+                    len(steps) + 1, "search_knowledge", args, actor.id,
+                    tool_source, actor.role, emit,
+                )
                 steps.append(record)
                 auto_retrievals += 1
                 logger.info("agent 模型未补检索，系统按上一步病害类型补检索：%s", args)
@@ -1009,7 +1547,10 @@ def _run_llm_loop(
                     )
                     continue
                 seen_calls.add(call_key)
-                record = _execute_step(len(steps) + 1, name, args, actor.id)
+                record = _execute_step(
+                    len(steps) + 1, name, args, actor.id,
+                    tool_source, actor.role, emit,
+                )
             steps.append(record)
 
             # 把真实结果（或错误原因）回填给模型，让它决定下一步或纠正参数
@@ -1092,9 +1633,12 @@ def _unavailable_reason(cfg: LLMConfig) -> str | None:
     return None
 
 
-def _run_local_plan(query: str, actor: User, force_local: bool, reason: str | None = None) -> dict:
+def _run_local_plan(
+    query: str, actor: User, force_local: bool, reason: str | None = None,
+    on_event=None, tool_source: str = "local",
+) -> dict:
     plan = _local_plan(query, actor.role)
-    executed, stop_reason, timed_out = _run_steps(plan, actor.id)
+    executed, stop_reason, timed_out = _run_steps(plan, actor.id, tool_source, actor.role, on_event)
     answer, citations, status = _compose_answer(query, executed, "local")
     error_message = reason
     if timed_out:
@@ -1123,6 +1667,33 @@ def _run_local_plan(query: str, actor: User, force_local: bool, reason: str | No
     }
 
 
+REASONING_PROMPT = (
+    "你是公路养护平台的智能助手。请根据【问题】与【最终回答】，用中文写 3~5 句的思考过程复盘："
+    "如何拆解问题、为何选择这些工具、哪些关键数据支撑了结论。"
+    "只输出推理过程本身：不要分点编号、不要标题、不要重复最终答案、不要引用编号。"
+)
+
+
+def _compose_reasoning(db: Session, cfg: LLMConfig, query: str, answer: str, steps: list[dict]) -> str | None:
+    """深度思考模式：复盘推理路径。失败返回 None，不影响主回答。"""
+    if not (answer or "").strip() or not llm.available(cfg):
+        return None
+    tools_used = "、".join(dict.fromkeys(step["tool"] for step in steps)) or "（无工具调用）"
+    response = llm.chat(
+        cfg,
+        [
+            {"role": "system", "content": REASONING_PROMPT},
+            {"role": "user", "content": f"问题：{query}\n\n最终回答：{answer}\n\n使用过的工具：{tools_used}"},
+        ],
+        temperature=0.3,
+        timeout=min(float(cfg.timeout), 20.0),
+    )
+    if not response:
+        return None
+    text = ((response.get("choices") or [{}])[0].get("message", {}).get("content") or "").strip()
+    return text[:600] or None
+
+
 def run_agent(
     db: Session,
     query: str,
@@ -1131,7 +1702,26 @@ def run_agent(
     force_local: bool = False,
     rag_mode: str | None = None,
     session_no: str | None = None,
+    thinking: bool = False,
+    history: list[dict] | None = None,
+    on_event=None,
+    mode: str | None = None,
+    tool_source: str = "local",
+    stream_tokens: bool = False,
 ) -> dict:
+    """执行一次智能问答。
+
+    对齐智矿云：支持多轮上下文(history/服务端会话)、实时事件(on_event)、
+    思考/快速模式(mode)、本地/MCP 工具源(tool_source)、编排配置即时生效。
+    """
+    def emit(event: str, data: dict) -> None:
+        if on_event:
+            try:
+                on_event(event, data)
+            except Exception:  # noqa: BLE001
+                logger.debug("agent 事件推送失败：%s", event)
+
+    want_reasoning = bool(thinking) if mode is None else (mode == "thinking")
     started_wall = datetime.now()
     run_no = f"AR{started_wall:%Y%m%d%H%M%S}{db.query(AgentRun).count() % 100:02d}"
     # 模型服务管理页配置了默认服务商时优先使用；否则回落环境变量 Agent 链路
@@ -1139,6 +1729,26 @@ def run_agent(
 
     primary = platform_service.resolve_llm(db, "agent")
     fallback = settings.agent_fallback_llm
+    # 「智能体编排」配置对主链路即时生效（提示词 / 温度 / 检索开关 / top_k）
+    try:
+        orch_obj = platform_service.get_orchestration(db)
+        if isinstance(orch_obj, dict):
+            orch = orch_obj
+        elif orch_obj is None:
+            orch = {}
+        else:  # ORM 对象
+            orch = {
+                key: getattr(orch_obj, key, None)
+                for key in ("system_prompt", "temperature", "retrieval_enabled", "top_k")
+            }
+    except Exception:  # noqa: BLE001 —— 编排表异常不应阻断问答
+        orch = {}
+    orch_prompt = (orch.get("system_prompt") or "").strip() or None
+    orch_top_k = int(orch.get("top_k") or 3)
+    if orch_prompt:
+        orch_prompt = f"{orch_prompt}\n知识检索每次建议返回 {orch_top_k} 条候选。"
+    orch_temperature = float(orch.get("temperature") if orch.get("temperature") is not None else 0)
+    orchestration_retrieval = bool(orch.get("retrieval_enabled") if orch.get("retrieval_enabled") is not None else True)
     run = AgentRun(
         run_no=run_no,
         query=query,
@@ -1157,31 +1767,69 @@ def run_agent(
     outcome: dict | None = None
     degradation: list[str] = []
 
+    # 多轮上下文：前端传 history 优先；未传时从服务端同一会话的历史运行自动回灌
+    history_payload = history
+    if history_payload is None and run.session_no:
+        past = db.scalars(
+            select(AgentRun)
+            .where(
+                AgentRun.session_no == run.session_no,
+                AgentRun.actor_id == actor.id,
+                AgentRun.id != run.id,
+                AgentRun.status == 0,
+            )
+            .order_by(AgentRun.id.desc())
+            .limit(10)
+        ).all()
+        history_payload = []
+        for row in reversed(past):
+            if row.query:
+                history_payload.append({"role": "user", "content": row.query})
+            if row.answer:
+                history_payload.append({"role": "assistant", "content": row.answer})
+        if history_payload:
+            emit("notice", {"message": "已载入历史会话上下文"})
+
     # --- 单链路：RAG 检索与业务工具统一由同一次模型规划循环编排 ---
-    # rag_mode='no_rag' 时把知识检索工具从工具集中剔除（仅业务工具/直答）；
-    # 其余情况一条链路全量编排：search_knowledge_rag（含评估-改写-重排迭代）+ 业务工具。
-    exclude_tools = {"search_knowledge", "search_knowledge_rag"} if rag_mode == "no_rag" else None
+    # rag_mode='no_rag' 或编排页关闭检索时，把知识检索工具从工具集中剔除。
+    exclude_tools = (
+        {"search_knowledge", "search_knowledge_rag"}
+        if (rag_mode == "no_rag" or not orchestration_retrieval)
+        else None
+    )
+
+    loop_kwargs = dict(
+        exclude_tools=exclude_tools,
+        history=history_payload,
+        on_event=emit,
+        temperature=orch_temperature,
+        system_prompt=orch_prompt,
+        tool_source=tool_source,
+        stream_tokens=stream_tokens,
+    )
 
     if outcome is None:
         if not force_local:
             reason = _unavailable_reason(primary)
             if reason:
                 degradation.append(f"主模型 {primary.model} 不可用：{reason}")
+                emit("notice", {"message": f"主模型不可用：{reason}，正在切换备用链路"})
             else:
                 first = _run_llm_loop(
-                    query, actor, run.max_steps, primary, f"llm:{primary.model}", exclude_tools=exclude_tools
+                    query, actor, run.max_steps, primary, f"llm:{primary.model}", **loop_kwargs
                 )
                 if not first["model_failed"]:
                     outcome = first
                 else:
                     degradation.append(first["error_message"] or f"主模型 {primary.model} 调用失败")
+                    emit("notice", {"message": "主模型调用失败，正在切换备用链路"})
             if outcome is None:
                 reason = _unavailable_reason(fallback)
                 if reason:
                     degradation.append(f"兜底模型不可用：{reason}")
                 else:
                     second = _run_llm_loop(
-                        query, actor, run.max_steps, fallback, f"llm:{fallback.model}", exclude_tools=exclude_tools
+                        query, actor, run.max_steps, fallback, f"llm:{fallback.model}", **loop_kwargs
                     )
                     if not second["model_failed"]:
                         second["plan_meta"]["primary_error"] = "；".join(degradation) or None
@@ -1193,12 +1841,15 @@ def run_agent(
             if outcome is None:
                 headline = "Agent 模型未配置，已降级为本地/规则规划"
                 detail = "；".join(item for item in degradation if item)
+                emit("notice", {"message": f"{headline}（{detail}）" if detail else headline})
                 outcome = _run_local_plan(
-                    query, actor, force_local, f"{headline}（{detail}）" if detail else headline
+                    query, actor, force_local,
+                    f"{headline}（{detail}）" if detail else headline,
+                    emit, tool_source,
                 )
                 outcome["plan_meta"]["degradation"] = degradation
         else:
-            outcome = _run_local_plan(query, actor, True)
+            outcome = _run_local_plan(query, actor, True, None, emit, tool_source)
 
     # 持久化执行记录（plan_source 写入 planner 字段，页面与接口统一读取）
     for step in outcome["steps"]:
@@ -1226,13 +1877,33 @@ def run_agent(
     run.stop_reason = (str((outcome.get("plan_meta") or {}).get("stop_reason") or "")[:120]) or None
     db.commit()
 
+    # 深度思考：复盘推理路径（独立轻量调用，失败不影响主回答；不落库，仅本次响应携带）
+    reasoning = (
+        _compose_reasoning(db, primary, query, outcome["answer"], outcome["steps"])
+        if want_reasoning else None
+    )
+    plan_meta = outcome.get("plan_meta") or {}
+    used_vector = any(
+        step["tool"] in ("search_knowledge", "search_knowledge_rag") for step in outcome["steps"]
+    )
+    confidence = min(0.95, 0.6 + 0.08 * len(outcome.get("citations") or [])) if used_vector else 0.5
+
     return {
         "run_no": run.run_no,
         "query": query,
         "session_no": run.session_no,
         "planner": run.planner,
         "plan_source": run.planner,
-        "plan_meta": outcome["plan_meta"],
+        "plan_meta": plan_meta,
+        "thinking": bool(want_reasoning),
+        "reasoning": reasoning,
+        "mode": mode or ("thinking" if want_reasoning else "quick"),
+        "tool_source": tool_source,
+        "used_vector": used_vector,
+        "confidence": round(confidence, 2),
+        "tool_rounds": plan_meta.get("model_calls") or 0,
+        "tool_calls": run.steps_count,
+        "termination_reason": plan_meta.get("stop_reason") or "正常结束",
         "llm_enabled": llm.available(primary),
         "llm_provider": outcome["plan_meta"].get("provider"),
         "llm_model": outcome["plan_meta"].get("model"),

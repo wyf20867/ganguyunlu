@@ -23,7 +23,7 @@
 
       <el-alert
         v-if="!canWrite"
-        title="当前角色仅可查看与预览，导入 / 重建索引 / 删除操作不可用。"
+        title="当前角色仅可查看与预览；导入 / 重建索引 / 删除仅管理员可操作。"
         type="info"
         :closable="false"
         style="margin-bottom: 12px"
@@ -168,7 +168,7 @@ import { knowledgeApi } from '../api'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
-const canWrite = computed(() => ['technician', 'approver', 'admin'].includes(auth.role))
+const canWrite = computed(() => auth.role === 'admin')
 
 const loading = ref(false)
 const files = ref([])

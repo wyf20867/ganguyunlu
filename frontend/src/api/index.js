@@ -26,7 +26,13 @@ export const inspectionApi = {
   attach: (recordId, params = {}) => http.post(`/inspections/${recordId}/attach`, null, { params }),
   confirm: (recordId, payload) => http.put(`/inspections/${recordId}/confirm`, payload),
   reject: (recordId, payload) => http.put(`/inspections/${recordId}/reject`, payload),
-  history: (recordId) => http.get(`/inspections/${recordId}/history`)
+  history: (recordId) => http.get(`/inspections/${recordId}/history`),
+  uploadTrack: (formData) => http.post('/inspections/upload-track', formData),
+  uploadPhotos: (formData) => http.post('/inspections/upload-photos', formData),
+  photoUrl: (name) => {
+    const token = localStorage.getItem('gangu_token') || ''
+    return `${http.defaults.baseURL}/inspections/photos/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`
+  }
 }
 
 export const planApi = {
@@ -66,6 +72,7 @@ export const agentApi = {
   modelHealth: (deep = true) => http.get('/agent/model-health', { params: { deep } }),
   run: (payload) => http.post('/agent/run', payload, { timeout: 150000 }),
   sessions: (params = {}) => http.get('/agent/sessions', { params }),
+  deleteSession: (sessionNo) => http.delete(`/agent/sessions/${sessionNo}`),
   sessionDetail: (sessionNo) => http.get(`/agent/sessions/${encodeURIComponent(sessionNo)}`),
   runs: (params = {}) => http.get('/agent/runs', { params }),
   detail: (runNo) => http.get(`/agent/runs/${runNo}`)

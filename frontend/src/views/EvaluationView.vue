@@ -108,8 +108,15 @@
     <!-- RAG 评估：评测用例 / 运行记录 -->
     <el-card shadow="never" class="eval-card">
       <template #header>
-        <div class="card-head">
-          <el-icon><TrendCharts /></el-icon> RAG 评估
+        <div class="card-head eval-card-head">
+          <span class="card-head"><el-icon><TrendCharts /></el-icon> RAG 评估</span>
+          <el-button
+            v-if="lastEvalResult"
+            size="small"
+            :icon="Download"
+            title="把本次评估结果导出为 Markdown 报告"
+            @click="downloadReport"
+          >导出报告</el-button>
         </div>
       </template>
 
@@ -120,6 +127,33 @@
 
       <div class="eval-warn">
         机器规则全绿仅代表<em>格式与引用合规</em>，不代表答案正确；请结合「有依据」「资料外」与人工复核综合判断。
+      </div>
+
+      <!-- 11 条机器规则汇总面板（评估完成后显示，风格与现有卡片一致） -->
+      <div v-if="lastEvalResult?.summary?.rules_summary" class="rule-summary">
+        <div class="rule-summary-head">
+          <span class="rule-summary-title">11 条机器规则</span>
+          <span class="muted">
+            整体通过率 {{ fmtRate(lastEvalResult.summary.machine_pass_rate) }} · 共 {{ lastEvalResult.total }} 题
+          </span>
+          <span class="rule-summary-toggle" @click="rulePanelOpen = !rulePanelOpen">
+            {{ rulePanelOpen ? '收起说明' : '规则说明' }}
+          </span>
+        </div>
+        <div v-show="rulePanelOpen" class="rule-grid">
+          <div v-for="rid in ruleIds" :key="rid" class="rule-grid-item">
+            <span class="rule-chip" :class="ruleChipClass(lastEvalResult.summary.rules_summary[rid])">R{{ rid }}</span>
+            <span class="rule-grid-label">
+              {{ ruleMeta[rid]?.label }}<em v-if="ruleMeta[rid]?.default">（默认）</em>
+            </span>
+            <span class="muted">
+              通过 {{ lastEvalResult.summary.rules_summary[rid].pass }} ·
+              失败 {{ lastEvalResult.summary.rules_summary[rid].fail }} ·
+              不适用 {{ lastEvalResult.summary.rules_summary[rid].na }}
+            </span>
+            <div class="rule-grid-desc muted">{{ ruleDesc[rid] }}</div>
+          </div>
+        </div>
       </div>
 
       <!-- 评估进度：含问答时逐题调用大模型，实时展示推进情况 -->
@@ -296,7 +330,9 @@
             </el-table-column>
             <el-table-column label="规则通过" width="86" align="center">
               <template #default="{ row }">
-                <span :class="row.passed === row.total ? 'rate-good' : 'rate-warn'">{{ pct(row.passed, row.total) }}</span>
+                <span :class="row.machine_pass_rate == null ? 'muted' : (row.machine_pass_rate >= 0.8 ? 'rate-good' : 'rate-warn')">
+                  {{ fmtRate(row.machine_pass_rate) }}
+                </span>
               </template>
             </el-table-column>
             <el-table-column label="人工" width="86" align="center">
@@ -324,24 +360,41 @@
                 <div class="compare-card-head">{{ idx === 0 ? 'A' : 'B' }} · #{{ r.id }} · {{ fmtTime(r.created_at) }}</div>
                 <div class="compare-card-line">模式={{ r.mode }}&nbsp;&nbsp;K={{ r.k }}{{ r.with_answer ? ' · 含问答' : '' }}</div>
                 <div class="compare-card-line">
-                  命中 {{ pct(r.hit_count, r.total) }}&nbsp;&nbsp;有依据 {{ r.with_answer ? pct(r.grounded_count, r.total) : '—' }}&nbsp;&nbsp;规则通过 {{ pct(r.passed, r.total) }}
+                  命中 {{ pct(r.hit_count, r.total) }}&nbsp;&nbsp;有依据 {{ r.with_answer ? pct(r.grounded_count, r.total) : '—' }}&nbsp;&nbsp;规则通过 {{ fmtRate(r.machine_pass_rate) }}
                 </div>
                 <div class="compare-card-line muted">耗时 {{ r.duration_ms ? `${(r.duration_ms / 1000).toFixed(1)}s` : '—' }}</div>
               </div>
             </div>
+            <!-- 两次运行的 11 条规则矩阵（rules_summary）与通过题数变化 -->
+            <div v-if="compareData" class="compare-rules">
+              <div class="muted compare-rules-title">11 条机器规则通过题数（A → B）</div>
+              <el-table :data="compareData.ruleRows" size="small" border max-height="320">
+                <el-table-column prop="rid" label="规则" width="70" align="center" />
+                <el-table-column prop="label" label="说明" min-width="180" show-overflow-tooltip />
+                <el-table-column prop="a" label="A 通过" width="90" align="center" />
+                <el-table-column prop="b" label="B 通过" width="90" align="center" />
+                <el-table-column label="变化" width="90" align="center">
+                  <template #default="{ row }">
+                    <span :class="row.delta > 0 ? 'rate-good' : row.delta < 0 ? 'rate-warn' : 'muted'">
+                      {{ row.delta > 0 ? '+' : '' }}{{ row.delta }}
+                    </span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
             <div v-if="compareData" class="compare-flips">
               <template v-if="compareData.flips.length">
                 <span class="muted">规则通过题数变化（A→B）：</span>
-                <el-tag
+                <el-tooltip
                   v-for="f in compareData.flips"
                   :key="f.name"
-                  size="small"
-                  effect="plain"
-                  :type="f.pb > f.pa ? 'success' : 'danger'"
-                  class="flip-tag"
+                  :content="`${f.name} ${f.label}：A 通过 ${f.pa} 题 → B 通过 ${f.pb} 题`"
+                  placement="top"
                 >
-                  {{ f.name }}：{{ f.pa }}→{{ f.pb }}
-                </el-tag>
+                  <el-tag size="small" effect="plain" :type="f.kind" class="flip-tag">
+                    {{ f.name }}：{{ f.pa }}→{{ f.pb }}
+                  </el-tag>
+                </el-tooltip>
               </template>
               <span v-else class="muted">两次运行各规则通过题数完全一致</span>
             </div>
@@ -445,6 +498,7 @@
         {{ currentRun.run_no }} · K={{ currentRun.k }}{{ currentRun.with_answer ? ' · 含离线问答' : '' }} ·
         通过 <b>{{ currentRun.passed }}/{{ currentRun.total }}</b> · 检索命中 {{ currentRun.hit_count }}
         <template v-if="currentRun.with_answer"> · 有依据 {{ currentRun.grounded_count }}</template>
+        · 规则通过 {{ fmtRate(currentRun.summary?.machine_pass_rate) }}
       </div>
       <el-table :data="currentRun?.detail || []" size="small" border max-height="480">
         <el-table-column type="index" label="#" width="46" />
@@ -460,9 +514,23 @@
             <span v-else :class="row.grounded ? 'verdict-ok' : 'verdict-bad'">{{ row.grounded ? '✅' : '❌' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="机器规则" min-width="180">
+        <el-table-column label="机器规则" min-width="260">
           <template #default="{ row }">
-            <template v-if="row.rules && row.rules.length">
+            <!-- 新版：逐用例展示 R1..R11 明细（悬停看规则名与判定说明） -->
+            <template v-if="isRuleDict(row.rules)">
+              <el-tooltip
+                v-for="rid in ruleIds"
+                :key="rid"
+                :content="`R${rid} ${ruleMeta[rid]?.label}：${ruleText(row.rules[rid])}`"
+                placement="top"
+              >
+                <el-tag size="small" effect="plain" :type="ruleTagType(row.rules[rid])" class="rule-tag">
+                  {{ ruleMark(row.rules[rid]) }} R{{ rid }}
+                </el-tag>
+              </el-tooltip>
+            </template>
+            <!-- 兼容升级前 rules 为数组的旧运行记录 -->
+            <template v-else-if="row.rules && row.rules.length">
               <el-tag
                 v-for="r in row.rules"
                 :key="r.name"
@@ -470,9 +538,7 @@
                 effect="plain"
                 :type="r.ok ? 'success' : 'danger'"
                 class="rule-tag"
-              >
-                {{ r.ok ? '✓' : '✗' }} {{ r.name }}
-              </el-tag>
+              >{{ r.ok ? '✓' : '✗' }} {{ r.name }}</el-tag>
             </template>
             <span v-else class="muted">—</span>
           </template>
@@ -494,9 +560,39 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  Clock, Operation, ArrowDown, Search, List, TrendCharts, Plus, CaretRight,
+  Clock, Operation, ArrowDown, Search, List, TrendCharts, Plus, CaretRight, Download,
 } from '@element-plus/icons-vue'
 import { knowledgeApi, platformApi } from '../api'
+
+// ---------- 11 条机器规则（编号 / 名称照智矿云 RULE_META 原文，判定由后端按甘谷云路字段适配）----------
+const ruleMeta = {
+  '1': { label: '检索召回非空', default: true },
+  '2': { label: 'Top1 语义分 ≥ 0.30', default: true },
+  '3': { label: '引用非空且格式合规', default: true },
+  '4': { label: '答案长度合理(10~2000)', default: true },
+  '5': { label: '答案覆盖预期依据实体', default: true },
+  '6': { label: '置信度非兜底(low)', default: true },
+  '7': { label: '引用无重复 chunk', default: false },
+  '8': { label: '引用编号真实(防编造)', default: false },
+  '9': { label: '未出现禁止表述', default: false },
+  '10': { label: '概览类不触发深度检索', default: false },
+  '11': { label: '非空库未出现兜底话术', default: false },
+}
+const ruleIds = Object.keys(ruleMeta)
+// 规则说明（面板 / 报告用，简述甘谷云路适配后的判定口径）
+const ruleDesc = {
+  '1': '检索命中(hit) 或有召回候选',
+  '2': 'Top1 融合分(top1_score) ≥ 0.30',
+  '3': '引用非空且每条带来源与正文',
+  '4': '答案长度在 10~2000 字',
+  '5': '预期关键词出现在答案或引用来源中',
+  '6': '非拒答、非无证据/检索关闭兜底模式',
+  '7': '引用 chunk_no 不重复',
+  '8': '引用编号连续且指向真实 chunk_no/来源',
+  '9': '答案不含禁止表述',
+  '10': '系统无深度检索机制，按设计不适用',
+  '11': '非空库答案不含兜底话术',
+}
 
 // ---------- 检索测试 ----------
 const freeOpen = ref(true)
@@ -642,6 +738,11 @@ async function importSeed() {
 // ---------- 运行评估 ----------
 const evalMode = ref('hybrid')
 const rerunning = ref(null)
+// 评估完成后的权威结果（来自异步任务 result，含 summary / rows / rule_meta）
+const lastEvalResult = ref(null)
+const rulePanelOpen = ref(true)
+// 运行记录规则通过率缓存：列表接口不返回该字段，按运行号拉详情聚合后缓存
+const runRulesCache = new Map()
 
 async function runEval(scope, row) {
   if (evalLoading.value) return
@@ -665,6 +766,14 @@ async function runEval(scope, row) {
     evalProgress.total = job.total || 0
     const result = await pollEvalJob(job.job_id, startedAt)
     if (result) {
+      // 保存权威结果（含 summary / rows / rule_meta），供规则面板、报告导出与运行记录补齐使用
+      lastEvalResult.value = result
+      if (result.run_no && result.summary) {
+        runRulesCache.set(result.run_no, {
+          rules_summary: result.summary.rules_summary || null,
+          machine_pass_rate: result.summary.machine_pass_rate ?? null,
+        })
+      }
       ElMessage.success(
         `评估完成：通过 ${result.passed}/${result.total}，耗时 ${(result.duration_ms / 1000).toFixed(1)}s`
       )
@@ -725,6 +834,60 @@ const currentRun = ref(null)
 const appVersion = ref('1.0.0')
 
 const pct = (part, total) => (total ? `${Math.round((part / total) * 100)}%` : '—')
+// 0~1 比率格式化（机器规则通过率用），null 显示「—」
+const fmtRate = (v) => (v == null ? '—' : `${Math.round((v || 0) * 100)}%`)
+// 新版 rules 为 {"1": {pass, na, note}, ...} 字典；升级前为 [{name, ok}] 数组
+const isRuleDict = (rules) => !!rules && !Array.isArray(rules) && typeof rules === 'object'
+// 单条规则展示：通过 ✓ / 失败 ✗ / 不适用 —
+const ruleMark = (v) => (v == null || v.na ? '—' : v.pass ? '✓' : '✗')
+const ruleTagType = (v) => (v == null || v.na ? 'info' : v.pass ? 'success' : 'danger')
+const ruleText = (v) => {
+  if (v == null || v.na) return '不适用（n/a）'
+  return `${v.pass ? '通过' : '失败'}${v.note ? ' · ' + v.note : ''}`
+}
+// 汇总 chip 配色（与智矿云 ruleChipClass 一致）
+const ruleChipClass = (m) => {
+  if (!m) return 'na'
+  if (m.fail > 0) return 'bad'
+  if (m.pass === 0 && m.na > 0) return 'na'
+  return 'ok'
+}
+// 单题机器规则通过计数（排除 n/a）
+function ruleStat(row) {
+  let pass = 0
+  let total = 0
+  const fails = []
+  if (isRuleDict(row?.rules)) {
+    for (const rid of ruleIds) {
+      const v = row.rules[rid]
+      if (!v || v.na) continue
+      total++
+      if (v.pass) pass++
+      else fails.push(rid)
+    }
+  }
+  return { pass, total, fails }
+}
+// 从逐题 rules 聚合出 rules_summary 与 machine_pass_rate（口径与后端 aggregate_rules 一致）
+function aggregateRules(rows) {
+  const summary = {}
+  for (const rid of ruleIds) summary[rid] = { pass: 0, fail: 0, na: 0 }
+  let mpTotal = 0
+  let mpPass = 0
+  for (const row of rows || []) {
+    const rules = isRuleDict(row.rules) ? row.rules : {}
+    for (const rid of ruleIds) {
+      const v = rules[rid]
+      if (!v || v.na) { summary[rid].na++; continue }
+      if (v.pass) { summary[rid].pass++; mpPass++; mpTotal++ }
+      else { summary[rid].fail++; mpTotal++ }
+    }
+  }
+  return {
+    rules_summary: summary,
+    machine_pass_rate: mpTotal ? Math.round((mpPass / mpTotal) * 10000) / 10000 : null,
+  }
+}
 // 时间只显示到分钟：同年显示「MM-DD HH:mm」，跨年补上年份
 const fmtTime = (value) => {
   if (!value) return '—'
@@ -759,39 +922,56 @@ async function loadCompare() {
     const rows = (da.detail || []).map((x) => {
       const y = mapB.get(x.question)
       const same = !!y && x.hit === y.hit && (x.grounded ?? null) === (y.grounded ?? null) && x.passed === y.passed
-      // 逐题规则差异：同一规则 A/B 判定结果不同时标记出来
+      // 逐题规则差异：按 R1..R11 比较（兼容升级前 rules 为数组的旧运行）
       const ruleDiff = []
-      if (y) {
-        const mapB = new Map((y.rules || []).map((r) => [r.name, r.ok]))
-        for (const r of x.rules || []) {
-          const bOk = mapB.get(r.name)
+      if (y && isRuleDict(x.rules) && isRuleDict(y.rules)) {
+        for (const rid of ruleIds) {
+          const va = x.rules[rid]
+          const vb = y.rules[rid]
+          if (!va || !vb || va.na || vb.na) continue
+          if (va.pass !== vb.pass) ruleDiff.push({ name: `R${rid}`, a: va.pass, b: vb.pass })
+        }
+      } else if (y && Array.isArray(x.rules) && Array.isArray(y.rules)) {
+        const oldB = new Map(y.rules.map((r) => [r.name, r.ok]))
+        for (const r of x.rules) {
+          const bOk = oldB.get(r.name)
           if (bOk != null && bOk !== r.ok) ruleDiff.push({ name: r.name, a: r.ok, b: bOk })
         }
       }
       return { question: x.question, a: x, b: y, aText: answerText(x), bText: y ? answerText(y) : null, same, ruleDiff }
     })
-    // 参考智矿云：按规则统计通过题数，找出 A→B 发生变化的规则
-    const ruleStats = (d) => {
-      const m = {}
-      for (const r0 of d.detail || []) {
-        for (const r of r0.rules || []) {
-          m[r.name] = m[r.name] || { pass: 0 }
-          if (r.ok) m[r.name].pass += 1
-        }
-      }
-      return m
-    }
-    const ma = ruleStats(da)
-    const mb = ruleStats(dbRes)
-    const flips = Object.keys(ma)
-      .map((name) => ({ name, pa: ma[name].pass, pb: mb[name]?.pass ?? ma[name].pass }))
-      .filter((f) => f.pa !== f.pb)
+    // 两次运行的 11 条规则矩阵（rules_summary）与整体通过率
+    const aggA = aggregateRules(da.detail || [])
+    const aggB = aggregateRules(dbRes.detail || [])
+    const sa = aggA.rules_summary
+    const sb = aggB.rules_summary
+    const ruleRows = ruleIds.map((rid) => ({
+      rid: `R${rid}`,
+      label: ruleMeta[rid].label,
+      a: sa[rid].pass,
+      b: sb[rid].pass,
+      delta: sb[rid].pass - sa[rid].pass,
+    }))
+    // flips：规则通过题数 A→B 发生变化的规则
+    const flips = ruleRows
+      .filter((r) => r.delta !== 0)
+      .map((r) => ({
+        rid: r.rid.slice(1),
+        name: r.rid,
+        label: r.label,
+        pa: r.a,
+        pb: r.b,
+        kind: r.delta > 0 ? 'success' : 'danger',
+      }))
     compareData.value = {
       runs: [
-        { ...da, id: a.id, created_at: a.created_at },
-        { ...dbRes, id: b.id, created_at: b.created_at },
+        { ...da, id: a.id, created_at: a.created_at, machine_pass_rate: aggA.machine_pass_rate, rules_summary: sa },
+        { ...dbRes, id: b.id, created_at: b.created_at, machine_pass_rate: aggB.machine_pass_rate, rules_summary: sb },
       ],
       rows,
+      ruleRows,
+      rulesSummaryA: sa,
+      rulesSummaryB: sb,
       flips,
     }
   } catch {
@@ -806,6 +986,119 @@ function answerText(d) {
   if (d.hit === false) return '未检索到预期依据' + (d.grounded ? '' : '，按资料外拒答处理')
   if (!sources.length) return d.hit ? '有召回，未提取到依据来源' : '—'
   return `根据《${sources.join('》《')}》等资料作答`
+}
+
+// ---------- 导出 Markdown 报告 ----------
+function nowText() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+// 表格单元格转义：竖线与换行会破坏 Markdown 表格结构
+function mdCell(v) {
+  return String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim()
+}
+
+// 生成 Markdown：运行名 / 时间 / 模式 / K / 汇总指标 / 11 规则矩阵 / 逐用例结果 / A/B 对比
+function buildReportMarkdown() {
+  const r = lastEvalResult.value
+  if (!r) return ''
+  const s = r.summary || {}
+  const rows = r.rows || []
+  const dash = '—'
+  const lines = [
+    '# 问答评估记录（固定问题集）',
+    '',
+    `- 运行名称：${r.run_name || dash}`,
+    `- 运行编号：${r.run_no || dash}`,
+    `- 评估时间：${r.created_at ? String(r.created_at).replace('T', ' ').slice(0, 19) : nowText()}`,
+    `- 检索模式：${r.mode || 'hybrid'} · K=${r.k ?? dash}${r.with_answer ? ' · 含离线问答' : ' · 不含离线问答'}`,
+    `- 本次耗时：${r.duration_ms ?? dash} ms`,
+    '',
+    '## 汇总指标',
+    '',
+    `- 用例总数：**${r.total ?? rows.length}**`,
+    `- 整体通过：**${r.passed ?? 0}/${r.total ?? rows.length}**`,
+    `- 检索命中：**${s.hit_count ?? 0}**`,
+    `- 有依据：**${s.grounded_count ?? 0}**`,
+    `- 机器规则通过率：**${fmtRate(s.machine_pass_rate)}**（11 条质量门禁，其中 1–6 为默认实现）`,
+    '',
+    '## 机器规则矩阵（11 条质量门禁）',
+    '',
+    '| 规则 | 说明 | 通过 | 失败 | 不适用 |',
+    '|---|---|---|---|---|',
+  ]
+  for (const rid of ruleIds) {
+    const m = s.rules_summary?.[rid] || { pass: 0, fail: 0, na: 0 }
+    const meta = ruleMeta[rid] || {}
+    const def = meta.default ? '（默认）' : ''
+    lines.push(`| R${rid} | ${meta.label || dash}${def} | ${m.pass} | ${m.fail} | ${m.na} |`)
+  }
+  lines.push(
+    '',
+    '> 注：R10（概览类不触发深度检索）本系统无深度检索机制，按设计不适用（n/a）；不适用的规则不计入通过率。',
+    '',
+    '## 逐用例结果',
+    '',
+    '| # | 问题 | 命中 | 有依据 | 资料外 | 规则通过 | Top1 | 答案摘要 |',
+    '|---|---|---|---|---|---|---|---|',
+  )
+  rows.forEach((row, i) => {
+    const stat = ruleStat(row)
+    const oos = row.oos_ok == null ? dash : (row.oos_ok ? '✅ 诚实' : '❌ 伪造')
+    lines.push(
+      `| ${i + 1} | ${mdCell(row.question)} | ${row.hit ? '✅' : '❌'} | `
+        + `${row.grounded == null ? dash : (row.grounded ? '✅' : '❌')} | ${oos} | `
+        + `${stat.pass}/${stat.total} | ${mdCell(row.top1 || dash)} | ${mdCell((row.answer || '').slice(0, 60) || dash)} |`,
+    )
+  })
+  // A/B 对比：勾选两次运行后，把规则矩阵与翻转一并写入报告
+  const cmp = compareData.value
+  if (cmp && cmp.ruleRows?.length) {
+    lines.push(
+      '',
+      '## A/B 对比',
+      '',
+      `- A：#${cmp.runs[0]?.id ?? dash} · 规则通过 ${fmtRate(cmp.runs[0]?.machine_pass_rate)}`,
+      `- B：#${cmp.runs[1]?.id ?? dash} · 规则通过 ${fmtRate(cmp.runs[1]?.machine_pass_rate)}`,
+      '',
+      '| 规则 | 说明 | A 通过题数 | B 通过题数 | 变化 |',
+      '|---|---|---|---|---|',
+    )
+    for (const rr of cmp.ruleRows) {
+      lines.push(`| ${rr.rid} | ${mdCell(rr.label)} | ${rr.a} | ${rr.b} | ${rr.delta > 0 ? '+' : ''}${rr.delta} |`)
+    }
+    if (cmp.flips?.length) {
+      lines.push('', `状态翻转（规则通过题数 A→B）：${cmp.flips.map((f) => `${f.name} ${f.pa}→${f.pb}`).join('；')}`)
+    } else {
+      lines.push('', '状态翻转（规则通过题数 A→B）：无')
+    }
+  }
+  lines.push(
+    '',
+    '## 已知限制',
+    '',
+    '- 机器规则全绿仅代表格式与引用合规，不代表答案正确，请结合人工复核',
+    '- 不含离线问答的运行，与答案 / 引用相关的规则标记为不适用（n/a）',
+    '- 升级前产生的历史运行记录不含 11 条规则明细，规则通过率显示为「—」',
+    '',
+  )
+  return lines.join('\n')
+}
+
+function downloadReport() {
+  const md = buildReportMarkdown()
+  if (!md) return ElMessage.warning('请先运行一次评估')
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `问答评估报告_${lastEvalResult.value?.run_no || 'NA'}_${nowText().replace(/[: ]/g, '-')}.md`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+  ElMessage.success('评估报告已导出')
 }
 
 async function setReview(row, value) {
@@ -849,8 +1142,31 @@ async function loadRuns() {
     historyCount.value = res.total || runs.value.length
     compareSel.value = []
     compareData.value = null
+    // 列表接口不返回机器规则通过率：用缓存 + 批量拉详情聚合补齐（不阻塞列表渲染）
+    enrichRunRules(runs.value).catch(() => {})
   } finally {
     runsLoading.value = false
+  }
+}
+
+// 按运行号补齐 machine_pass_rate / rules_summary；升级前的旧运行无规则数据，显示「—」
+async function enrichRunRules(list) {
+  const MAX_ENRICH = 30 // 单次最多补 30 条，避免历史过多时请求风暴
+  const pending = list
+    .filter((r) => r.machine_pass_rate == null && !runRulesCache.has(r.run_no))
+    .slice(0, MAX_ENRICH)
+  await Promise.all(pending.map(async (r) => {
+    try {
+      const d = await platformApi.evalRun(r.run_no)
+      runRulesCache.set(r.run_no, aggregateRules(d.detail || []))
+    } catch { /* 单条失败不影响列表 */ }
+  }))
+  for (const r of list) {
+    const agg = runRulesCache.get(r.run_no)
+    if (agg && r.machine_pass_rate == null) {
+      r.machine_pass_rate = agg.machine_pass_rate
+      r.rules_summary = agg.rules_summary
+    }
   }
 }
 
@@ -860,7 +1176,9 @@ function openHistory() {
 }
 
 async function openRun(row) {
-  currentRun.value = await platformApi.evalRun(row.run_no)
+  const d = await platformApi.evalRun(row.run_no)
+  // 详情接口只返回逐题 detail，规则汇总在前端按同一口径聚合
+  currentRun.value = { ...d, summary: aggregateRules(d.detail || []) }
   runDialog.value = true
 }
 
@@ -972,4 +1290,41 @@ onBeforeUnmount(stopPolling)
 .rule-tag { margin: 2px 4px 2px 0; }
 
 .case-table { width: 100%; }
+
+/* eval-card 头部：标题 + 导出报告按钮两端对齐 */
+.eval-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* 11 条机器规则汇总面板 */
+.rule-summary {
+  border: 1px solid var(--zk-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  background: #fafbfc;
+}
+.rule-summary-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; margin-bottom: 8px; }
+.rule-summary-title { font-size: 14px; font-weight: 600; color: var(--zk-text); }
+.rule-summary-toggle { margin-left: auto; font-size: 12px; color: #165dff; cursor: pointer; user-select: none; }
+.rule-summary-toggle:hover { text-decoration: underline; }
+.rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
+.rule-grid-item {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 12px; line-height: 20px; padding: 2px 0; border-bottom: 1px dashed #eef0f3;
+}
+.rule-grid-label { min-width: 150px; color: var(--zk-text); }
+.rule-grid-label em { font-style: normal; color: #86909c; }
+.rule-grid-desc { width: 100%; font-size: 11px; line-height: 1.5; }
+.rule-chip {
+  display: inline-flex; align-items: center; font-size: 11px; line-height: 18px;
+  padding: 0 6px; border-radius: 3px; border: 1px solid transparent;
+}
+.rule-chip.ok { color: #00b42a; background: #e8ffea; border-color: #b7eb8f; }
+.rule-chip.bad { color: #f53f3f; background: #ffece8; border-color: #ffccc7; }
+.rule-chip.na { color: #86909c; background: #f2f3f5; border-color: #e5e6eb; }
+
+/* A/B 对比：11 条规则矩阵 */
+.compare-rules { margin-bottom: 12px; }
+.compare-rules-title { font-size: 12.5px; margin-bottom: 6px; }
+
+@media (max-width: 960px) { .rule-grid { grid-template-columns: 1fr; } }
 </style>

@@ -5,9 +5,6 @@
       <div ref="msgBox" class="msg-box" @scroll.passive="onMsgScroll">
         <div v-if="!messages.length" class="welcome">
           <div class="welcome-title">你好，我是甘谷云路智能助手</div>
-          <div class="muted welcome-sub">
-            单链路智能体：RAG 知识检索 + 业务工具一起编排——可查县道路况、巡查记录、月度指标，并检索规范条文给出处置依据；每一步调用均落库可追溯。
-          </div>
           <div class="example-row">
             <span v-for="q in samples" :key="q" class="chip" @click="send(q)">{{ q }}</span>
           </div>
@@ -25,7 +22,39 @@
           </el-avatar>
           <div class="msg-main">
             <div v-if="m.role !== 'user'" class="bot-name"><span class="bot-mark">✳</span> 甘谷云路助手</div>
+            <!-- 深度思考面板：流式期间展示步骤与推理，完成后默认收起 -->
+            <div
+              v-if="m.role !== 'user' && (m.thought?.length || m.reasoning || (m.streaming && !m.text))"
+              class="think-panel"
+              :class="{ open: m.thinkOpen, live: m.streaming }"
+            >
+              <div class="think-head" @click="m.thinkOpen = !m.thinkOpen">
+                <span class="think-mark">{{ m.streaming && !m.text ? '深度思考中…' : '已深度思考' }}</span>
+                <el-icon :size="12" class="think-arrow"><ArrowDown /></el-icon>
+              </div>
+              <div v-if="m.thinkOpen" class="think-body">
+                <div v-for="s in m.thought" :key="s.step_index" class="think-line">
+                  <span class="think-idx">{{ s.step_index }}</span>
+                  <span class="think-tool">{{ s.tool_name }}</span>
+                  <span class="think-args muted">{{ s.summary }}</span>
+                  <span class="muted">{{ s.latency_ms ?? 0 }} ms</span>
+                </div>
+                <div v-if="m.reasoning" class="think-reason">{{ m.reasoning }}</div>
+              </div>
+            </div>
             <div class="bubble" :class="{ refused: m.run?.refused }">
+              <!-- 实时执行过程：工具调用状态、当前推理、边界提示（对齐智矿云 run-progress） -->
+              <div v-if="m.role !== 'user' && (m.streaming || m.progress?.length)" class="run-progress">
+                <div class="rp-head">
+                  <span class="rp-dot" :class="{ live: m.streaming }"></span>
+                  <span>{{ m.streaming ? '正在执行' : '执行完成' }} · 已调用 {{ m.tools?.length || 0 }} 次工具</span>
+                </div>
+                <div v-if="m.streaming && m.notice" class="rp-hint">{{ m.notice }}</div>
+                <div v-for="(p, pi) in m.progress" :key="pi" class="rp-line" :class="p.state">
+                  <span class="rp-state">{{ p.state === 'running' ? '⋯' : p.state === 'done' ? '✓' : '✗' }}</span>
+                  <span>{{ p.text }}</span>
+                </div>
+              </div>
               <!-- 工具调用步骤：点击展开参数与结果 -->
               <div v-if="m.run?.steps?.length" class="tool-steps">
                 <div
@@ -64,7 +93,7 @@
                 </div>
               </div>
 
-              <div class="bubble-text">{{ m.role === 'user' ? m.text : m.run?.answer }}</div>
+              <div class="bubble-text">{{ m.text }}<span v-if="m.streaming && m.text" class="stream-caret"></span></div>
               <div v-if="m.role !== 'user' && m.run?.error_message" class="step-error">{{ m.run.error_message }}</div>
 
               <!-- 引用来源 -->
@@ -84,7 +113,15 @@
                 </div>
               </div>
             </div>
-            <div v-if="m.role !== 'user' && m.run" class="msg-cost">回答耗时 {{ formatMs(m.run.duration_ms) }}</div>
+            <div v-if="m.role !== 'user' && m.run" class="msg-cost">
+              <span>回答耗时 {{ formatMs(m.run.duration_ms) }}</span>
+              <span v-if="m.run.tool_calls">· 工具调用 {{ m.run.tool_calls }} 次 · {{ m.run.tool_rounds || 0 }} 轮</span>
+              <span v-if="m.run.confidence">· 匹配度 {{ Math.round(m.run.confidence * 100) }}%</span>
+              <span v-if="m.run.mode === 'thinking'">· 思考模式</span>
+              <span v-if="m.run.tool_source === 'mcp'">· MCP 工具源</span>
+              <span v-if="m.run.plan_source === 'local' || m.run.planner === 'local'">· 本地检索兜底</span>
+              <button class="msg-del" type="button" title="删除这条消息" @click="deleteMessage(i)">删除</button>
+            </div>
           </div>
         </div>
 
@@ -94,7 +131,7 @@
           <div class="msg-main">
             <div class="bot-name"><span class="bot-mark">✳</span> 甘谷云路助手</div>
             <div class="bubble typing"><span></span><span></span><span></span></div>
-            <div class="msg-cost muted">正在{{ ragOn ? '检索知识并调用工具' : '规划并执行工具调用' }}…</div>
+            <div class="msg-cost muted">正在检索知识并调用工具…</div>
           </div>
         </div>
       </div>
@@ -117,12 +154,17 @@
           @keydown.enter="onEnter"
         />
         <div class="composer-foot">
-          <div class="rag-pill" :class="{ on: ragOn }" @click="ragOn = !ragOn">
-            <span class="rag-pill-ico"><el-icon :size="13"><Lightning /></el-icon></span>
-            <span>RAG 知识检索 + 业务工具</span>
-            <span class="rag-pill-state">{{ ragOn ? '已开启' : '已关闭' }}</span>
+          <div class="rag-pill think-pill" :class="{ on: mode === 'thinking' }" @click="toggleMode" title="切换思考模式 / 快速回答">
+            <span class="rag-pill-ico"><el-icon :size="13"><MagicStick /></el-icon></span>
+            <span>{{ mode === 'thinking' ? '思考模式' : '快速回答' }}</span>
+            <span class="rag-pill-state">{{ mode === 'thinking' ? '已开启' : '已关闭' }}</span>
           </div>
+          <el-select v-model="toolSource" size="small" class="tool-source" title="工具来源">
+            <el-option label="本地工具层" value="local" />
+            <el-option label="MCP 工具源" value="mcp" />
+          </el-select>
           <div class="composer-btns">
+            <el-button v-if="running" size="small" class="stop-btn" @click="stopGenerate">停止生成</el-button>
             <button class="send-btn" :disabled="running" title="发送" @click="send()">
               <el-icon :size="18"><Promotion /></el-icon>
             </button>
@@ -141,7 +183,7 @@
         <div class="side-card-head">
           <span class="side-card-title"><el-icon><Clock /></el-icon> 会话历史</span>
         </div>
-        <div class="hist-sub muted">随时回看，接着上次继续聊</div>
+        <div class="hist-sub muted">随时回看，接着上次继续聊；最多保留最近 20 个会话，更早的自动清理</div>
         <div class="new-chat-wrap">
           <el-button class="new-chat-btn" plain :icon="Plus" @click="newChat">新建对话</el-button>
         </div>
@@ -162,6 +204,14 @@
                 <span>{{ s.rounds }} 轮对话</span>
               </div>
             </div>
+            <button
+              class="hist-del"
+              type="button"
+              title="删除会话"
+              @click.stop="removeSession(s)"
+            >
+              <el-icon><Delete /></el-icon>
+            </button>
           </div>
         </div>
         <div class="pager-mini">
@@ -215,10 +265,10 @@
 
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  ArrowDown, ChatDotRound, Clock, Collection, Document,
-  Lightning, MagicStick, Plus, Promotion, Reading, SetUp
+  ArrowDown, ChatDotRound, Clock, Collection, Delete, Document,
+  MagicStick, Plus, Promotion, Reading, SetUp
 } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { agentApi, knowledgeApi } from '../api'
@@ -243,6 +293,79 @@ const sessions = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
+// 对齐智矿云：思考模式 / 快速回答 + 本地工具层 / MCP 工具源 + 停止生成
+const mode = ref(localStorage.getItem('gangu_agent_mode') === 'quick' ? 'quick' : 'thinking')
+const toolSource = ref('local')
+const abortCtrl = ref(null)
+
+// 逐字打字机：16ms 队列 + 自适应提速（与智矿云 Agent.vue 同款节奏）
+let typeQueue = []
+let typeTimer = null
+function startTypeWriter() {
+  if (typeTimer) return
+  typeTimer = setInterval(() => {
+    const item = typeQueue[0]
+    if (!item) {
+      clearInterval(typeTimer)
+      typeTimer = null
+      return
+    }
+    const boost = Math.min(12, Math.max(1, Math.ceil(item.pending.length / 80)))
+    item.live.text += item.pending.splice(0, boost).join('')
+    if (!item.pending.length) typeQueue = typeQueue.filter((x) => x !== item)
+    scrollToBottom()
+  }, 16)
+}
+function enqueueType(live, text) {
+  let item = typeQueue.find((x) => x.live === live)
+  if (!item) {
+    item = { live, pending: [] }
+    typeQueue.push(item)
+  }
+  item.pending.push(...Array.from(text || ''))
+  startTypeWriter()
+}
+function flushType(live) {
+  const item = typeQueue.find((x) => x.live === live)
+  if (item) live.text += item.pending.join('')
+  typeQueue = typeQueue.filter((x) => x.live !== live)
+}
+function resetType(live) {
+  typeQueue = typeQueue.filter((x) => x.live !== live)
+  live.text = ''
+}
+
+const TOOL_NAMES = {
+  search_knowledge: '知识库检索', search_knowledge_rag: '增强检索',
+  query_route_health: '路况查询', query_inspections: '巡查记录',
+  get_element_detail: '路段单元', calculate_metrics: '指标统计',
+  query_weather: '天气查询', query_weather_alert: '气象预警',
+  query_rain_nowcast: '短时降水', web_search: '联网搜索'
+}
+function toolName(name) { return TOOL_NAMES[name] || name || '工具' }
+function toolArgsText(args) {
+  try { return JSON.stringify(args || {}).slice(0, 60) } catch { return '' }
+}
+function toggleMode() {
+  mode.value = mode.value === 'thinking' ? 'quick' : 'thinking'
+  localStorage.setItem('gangu_agent_mode', mode.value)
+}
+function stopGenerate() {
+  if (abortCtrl.value) abortCtrl.value.abort()
+}
+function deleteMessage(i) {
+  messages.value.splice(i, 1)
+}
+// 多轮上下文：把当前画布最近 20 条消息回灌给后端（与智矿云 history[-20:] 一致）
+function buildHistory() {
+  return messages.value
+    .filter((m) => (m.role === 'user' && m.text) || (m.role === 'bot' && (m.run?.answer || m.text)))
+    .slice(-20)
+    .map((m) => ({
+      role: m.role === 'user' ? 'user' : 'assistant',
+      content: m.role === 'user' ? m.text : (m.run?.answer || m.text)
+    }))
+}
 
 const kbStats = reactive({ files: 0, clauses: 0 })
 
@@ -333,21 +456,20 @@ async function send(presetQuery) {
   const query = (presetQuery ?? form.query).trim()
   if (!query) return ElMessage.warning('请输入问题')
   if (running.value) return
-  if (presetQuery) form.query = ''
+  const history = buildHistory()
+  form.query = ''
   if (!currentSession.value) currentSession.value = newSessionNo()
   running.value = true
   messages.value.push({ role: 'user', text: query })
   scrollToBottom(true)
   try {
-    const run = await agentApi.run({
-      query,
-      max_steps: 5,
-      rag_mode: ragOn.value ? null : 'no_rag',
-      session_no: currentSession.value
-    })
-    messages.value.push({ role: 'bot', run })
+    // streamAsk 内部维护同一条 bot 消息（不再额外 push，避免重复气泡）
+    const live = await streamAsk(query, history)
+    const run = live.run || {}
     currentSession.value = run.session_no || currentSession.value
-    if (run.status !== 0 && run.error_message) {
+    if (run.status === 9 && run.error_message === '已停止生成') {
+      ElMessage.info('已停止生成，已保留当前内容')
+    } else if (run.status !== 0 && run.error_message) {
       ElMessage.warning(`执行结束：${run.error_message || run.stop_reason || '未按计划完成'}`)
     }
     await loadHistory()
@@ -357,7 +479,127 @@ async function send(presetQuery) {
   }
 }
 
+// SSE 真流式：实时工具步骤 / 进度 / 思考 / 逐 token 回答；失败回退普通接口
+async function streamAsk(query, history) {
+  const live = reactive({
+    role: 'bot', streaming: true, thought: [], reasoning: '', text: '', run: null,
+    thinkOpen: true, progress: [], tools: [], notice: '', startedAt: Date.now()
+  })
+  messages.value.push(live)
+  scrollToBottom(true)
+  const ctrl = new AbortController()
+  abortCtrl.value = ctrl
+  try {
+    const resp = await fetch('/api/v1/agent/run/stream', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('gangu_token') || ''}` },
+      body: JSON.stringify({
+        query, max_steps: 5, session_no: currentSession.value,
+        mode: mode.value, tool_source: toolSource.value,
+        thinking: mode.value === 'thinking', history
+      })
+    })
+    if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`)
+    const reader = resp.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let failed = null
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let idx
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const block = buffer.slice(0, idx)
+        buffer = buffer.slice(idx + 2)
+        const dataLine = block.split('\n').find((l) => l.startsWith('data: '))
+        if (!dataLine) continue
+        const evt = (block.split('\n').find((l) => l.startsWith('event: ')) || '').replace('event: ', '').trim()
+        let payload
+        try { payload = JSON.parse(dataLine.slice(6)) } catch { continue }
+        if (evt === 'round') {
+          live.notice = payload.text || '模型正在思考…'
+        } else if (evt === 'tool') {
+          live.tools.push({ name: payload.name, args: payload.args, source: payload.source, ok: null })
+          live.progress.push({
+            text: `调用 ${toolName(payload.name)}${payload.source === 'mcp' ? '（MCP）' : ''} ${toolArgsText(payload.args)}`,
+            state: 'running'
+          })
+          live.notice = `正在执行 ${toolName(payload.name)}…`
+          scrollToBottom(true)
+        } else if (evt === 'tool_result') {
+          const last = [...live.progress].reverse().find((p) => p.state === 'running')
+          if (last) {
+            last.state = payload.ok ? 'done' : 'fail'
+            last.text += ` → ${payload.ok ? '完成' : '失败'}（${payload.latency_ms ?? 0} ms）`
+          }
+          const tool = [...live.tools].reverse().find((t) => t.name === payload.name && t.ok === null)
+          if (tool) tool.ok = payload.ok
+          scrollToBottom()
+        } else if (evt === 'progress' || evt === 'notice') {
+          if (evt === 'notice') live.notice = payload.message || ''
+          else if (!live.progress.some((p) => p.state === 'running')) live.notice = payload.text || live.notice
+        } else if (evt === 'thinking') {
+          live.reasoning += payload.delta || ''
+        } else if (evt === 'reasoning_delta') {
+          live.reasoning += payload.delta || ''
+          scrollToBottom()
+        } else if (evt === 'answer_delta') {
+          enqueueType(live, payload.delta || '')
+        } else if (evt === 'answer_reset') {
+          resetType(live)
+        } else if (evt === 'thought') {
+          payload.steps.forEach((s) => {
+            if (!live.thought.some((x) => x.step_index === s.step_index)) live.thought.push(s)
+          })
+          scrollToBottom(true)
+        } else if (evt === 'done') {
+          flushType(live)
+          live.run = payload.run
+          live.streaming = false
+          live.thinkOpen = false
+          live.notice = ''
+          if (!live.text) live.text = payload.run?.answer || ''
+        } else if (evt === 'error') {
+          failed = payload.message || '执行失败'
+        }
+      }
+    }
+    if (failed) throw new Error(failed)
+    if (!live.run) throw new Error('连接中断')
+    return live
+  } catch (err) {
+    if (ctrl.signal.aborted) {
+      // 停止生成：保留已生成内容，标记部分完成
+      flushType(live)
+      live.streaming = false
+      live.thinkOpen = false
+      live.notice = ''
+      live.run = {
+        ...(live.run || {}), answer: live.text, status: 9,
+        error_message: '已停止生成', duration_ms: Date.now() - live.startedAt,
+        steps: [], citations: []
+      }
+      return live
+    }
+    const pos = messages.value.indexOf(live)
+    if (pos >= 0) messages.value.splice(pos, 1)
+    ElMessage.warning(`流式输出不可用（${err.message || '网络异常'}），已改用普通模式`)
+    const run = await agentApi.run({
+      query, max_steps: 5, session_no: currentSession.value,
+      mode: mode.value, tool_source: toolSource.value,
+      thinking: mode.value === 'thinking', history
+    })
+    return reactive({ role: 'bot', streaming: false, text: run.answer || '', run, progress: [], tools: [] })
+  } finally {
+    abortCtrl.value = null
+  }
+}
+
 function newChat() {
+  if (abortCtrl.value) abortCtrl.value.abort()
+  typeQueue = []
   messages.value = []
   currentSession.value = ''
   form.query = ''
@@ -374,6 +616,28 @@ async function loadHistory() {
   }
 }
 
+async function removeSession(s) {
+  try {
+    await ElMessageBox.confirm(
+      `删除会话「${s.title.slice(0, 30)}${s.title.length > 30 ? '…' : ''}」？删除后该会话的全部对话记录无法恢复。`,
+      '删除会话',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const data = await agentApi.deleteSession(s.session_no)
+    ElMessage.success(`已删除会话（${data.runs} 轮对话）`)
+    if (s.session_no === currentSession.value) newChat()
+    await loadHistory()
+  } catch (err) {
+    if (err.code !== 4004) return
+    ElMessage.warning(err.message)
+    await loadHistory()
+  }
+}
+
 async function openSession(s) {
   try {
     const detail = await agentApi.sessionDetail(s.session_no)
@@ -381,7 +645,10 @@ async function openSession(s) {
     const next = []
     for (const run of detail.runs || []) {
       next.push({ role: 'user', text: run.query })
-      next.push({ role: 'bot', run })
+      next.push({
+        role: 'bot', run, text: run.answer || '',
+        streaming: false, progress: [], tools: [], thought: [], reasoning: run.reasoning || ''
+      })
     }
     messages.value = next
     autoScroll.value = true
@@ -411,7 +678,6 @@ onMounted(async () => {
 /* 欢迎区 */
 .welcome { padding: 48px 24px 24px; text-align: center; }
 .welcome-title { font-size: 20px; font-weight: 650; color: var(--navy); margin-bottom: 10px; }
-.welcome-sub { max-width: 560px; margin: 0 auto 18px; font-size: 13px; line-height: 1.7; }
 .welcome .example-row { justify-content: center; }
 /* 消息区 */
 .msg-box { flex: 1; min-height: 320px; overflow-y: auto; padding: 4px 4px 8px; }
@@ -504,6 +770,94 @@ onMounted(async () => {
 .history-q { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hist-item:hover .history-q { color: var(--brand); }
 .history-time { font-size: 11px; margin-top: 2px; display: flex; align-items: center; gap: 10px; }
+/* 深度思考面板 */
+.think-panel {
+  margin-bottom: 8px;
+  border: 1px solid #e3ecf4;
+  border-radius: 10px;
+  background: #f7fafd;
+  overflow: hidden;
+}
+.think-panel.live { border-color: #cfe3f3; }
+.think-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #5b7fa6;
+  cursor: pointer;
+  user-select: none;
+}
+.think-head:hover { background: #eef5fc; }
+.think-mark { font-weight: 600; }
+.think-panel.live .think-mark { animation: think-pulse 1.4s ease-in-out infinite; }
+@keyframes think-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.think-arrow { transition: transform 0.15s; }
+.think-panel:not(.open) .think-arrow { transform: rotate(-90deg); }
+.think-body { padding: 2px 10px 8px; font-size: 12px; }
+.think-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  color: #54616e;
+  animation: think-in 0.25s ease both;
+}
+@keyframes think-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.think-idx {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #dbe9f6;
+  color: #33658f;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.think-tool { color: #2f6b9d; font-weight: 600; }
+.think-args { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.think-reason {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #d9e4ee;
+  color: #6b7a89;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.stream-caret {
+  display: inline-block;
+  width: 2px;
+  height: 14px;
+  margin-left: 2px;
+  background: #2f6b9d;
+  vertical-align: -2px;
+  animation: caret-blink 0.9s steps(1) infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+/* 悬停会话条目时显示删除按钮 */
+.hist-del {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #c0c4cc;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+.hist-item:hover .hist-del { opacity: 1; }
+.hist-del:hover { background: #fdecec; color: #e34d4d; }
+.hist-del:focus-visible { opacity: 1; outline: 2px solid #e34d4d; outline-offset: 1px; }
 .pager-mini { flex: none; display: flex; justify-content: center; padding: 6px 0 10px; }
 /* 知识库概览 */
 .kb-card { flex: 0 0 auto; }
@@ -519,6 +873,22 @@ onMounted(async () => {
 .cite-detail-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .cite-detail-quote { background: #f8fafc; border-left: 3px solid var(--brand); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; }
 .cite-detail-content { margin-top: 10px; max-height: 45vh; overflow-y: auto; white-space: pre-wrap; color: #334155; }
+/* 实时执行过程：工具调用状态、当前推理、边界提示 */
+.run-progress { margin-bottom: 10px; border: 1px solid #e8eef4; border-radius: 8px; background: #f8fafc; padding: 8px 10px; font-size: 12px; }
+.rp-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #334155; }
+.rp-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; flex: none; }
+.rp-dot.live { animation: rp-pulse 1.1s ease-in-out infinite; }
+@keyframes rp-pulse { 0%, 100% { opacity: .4; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.2); } }
+.rp-hint { color: #64748b; margin-top: 5px; }
+.rp-line { display: flex; gap: 6px; margin-top: 4px; color: #475569; line-height: 1.5; word-break: break-all; }
+.rp-line.running { color: #2563eb; }
+.rp-line.done { color: #16a34a; }
+.rp-line.fail, .rp-line.warn { color: #dc2626; }
+.rp-state { flex: none; font-weight: 700; }
+.tool-source { width: 130px; }
+.stop-btn { margin-right: 8px; }
+.msg-del { margin-left: 10px; border: 0; background: none; color: #94a3b8; font-size: 11px; cursor: pointer; padding: 0; }
+.msg-del:hover { color: #e34d4d; }
 /* 响应式 */
 @media (max-width: 1100px) {
   .chat-page { flex-direction: column; height: auto; }

@@ -54,7 +54,7 @@
       <el-tab-pane label="审计日志" name="audit">
         <div class="toolbar">
           <el-select v-model="auditFilter.action" placeholder="全部动作" clearable style="width: 160px" @change="loadAudit">
-            <el-option v-for="a in auditActions" :key="a" :label="a" :value="a" />
+            <el-option v-for="a in auditActionOptions" :key="a.value" :label="a.label" :value="a.value" />
           </el-select>
           <span class="muted">合并展示人工审核与系统操作，最多 200 条后分页</span>
         </div>
@@ -67,13 +67,19 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="action" label="动作" width="170">
-            <template #default="{ row }"><span class="mono">{{ row.action }}</span></template>
+          <el-table-column label="动作" width="150">
+            <template #default="{ row }">{{ row.action_label || actionLabels[row.action] || row.action }}</template>
           </el-table-column>
-          <el-table-column prop="biz_type" label="业务类型" width="120" />
+          <el-table-column label="业务类型" width="120">
+            <template #default="{ row }">{{ row.biz_type_label || bizTypeLabels[row.biz_type] || row.biz_type || '—' }}</template>
+          </el-table-column>
           <el-table-column prop="target" label="对象" min-width="180" show-overflow-tooltip />
-          <el-table-column prop="operator_id" label="操作人ID" width="100" />
-          <el-table-column prop="detail" label="详情" min-width="260" show-overflow-tooltip />
+          <el-table-column label="操作人" width="130">
+            <template #default="{ row }">
+              {{ row.operator_name || '未知用户' }}<span v-if="row.operator_id" class="muted">（{{ row.operator_id }}）</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="detail" label="详情" min-width="280" show-overflow-tooltip />
         </el-table>
         <div class="pager">
           <el-pagination v-model:current-page="auditPage" :page-size="auditPageSize" :total="auditTotal" layout="total, prev, pager, next" small @current-change="loadAudit" />
@@ -153,11 +159,21 @@ const auditTotal = ref(0)
 const auditPage = ref(1)
 const auditPageSize = 20
 const auditFilter = reactive({ action: '' })
-const auditActions = [
-  'create_inspection', 'extract', 'attach', 'confirm', 'reject', 'delete_inspection',
-  'suggest', 'review_plan', 'create_work_order', 'work_order_status', 'agent_run',
-  'login', 'export', 'create_user', 'update_user', 'delete_user', 'approve', 'force_manual'
-]
+// 动作码保持英文（接口筛选按英文传值），仅展示层翻译为中文
+const actionLabels = {
+  login: '用户登录', agent_run: '智能问答', delete_session: '删除问答会话',
+  create_inspection: '新增巡查记录', extract: '智能抽取', upload_track: '上传轨迹文件',
+  upload_photos: '上传现场照片', attach: '挂接路段单元', confirm: '确认入库',
+  reject: '退回记录', delete_inspection: '删除巡查记录', suggest: '生成养护建议',
+  review_plan: '复核养护计划', approve: '审核通过', force_manual: '强制人工复核',
+  create_work_order: '新建工单', work_order_status: '更新工单状态', export: '导出报表',
+  create_user: '新增用户', update_user: '编辑用户', delete_user: '删除用户'
+}
+const bizTypeLabels = {
+  operation: '系统操作', plan: '养护计划', record: '巡查记录',
+  inspection: '巡查记录', work_order: '工单', user: '用户管理', knowledge: '知识库'
+}
+const auditActionOptions = Object.entries(actionLabels).map(([value, label]) => ({ value, label }))
 
 const dialog = ref(false)
 const editing = ref(null)

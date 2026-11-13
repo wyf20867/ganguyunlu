@@ -30,25 +30,37 @@ const routes = [
         path: 'evaluation',
         name: 'evaluation',
         component: () => import('../views/EvaluationView.vue'),
-        meta: { title: '问答评估', group: '智能体平台', icon: 'DataAnalysis', roles: ['admin', 'technician', 'approver', 'viewer'] }
+        meta: { title: '问答评估', group: '智能体平台', icon: 'DataAnalysis', roles: ['admin', 'approver'] }
       },
       {
         path: 'models',
         name: 'models',
         component: () => import('../views/ModelServiceView.vue'),
-        meta: { title: '模型服务管理', group: '智能体平台', icon: 'Cpu', roles: ['admin', 'technician', 'approver', 'viewer'] }
+        meta: { title: '模型服务管理', group: '智能体平台', icon: 'Cpu', roles: ['admin', 'approver'] }
       },
       {
         path: 'orchestration',
         name: 'orchestration',
         component: () => import('../views/OrchestrationView.vue'),
-        meta: { title: '智能体编排', group: '智能体平台', icon: 'Share', roles: ['admin', 'technician', 'approver', 'viewer'] }
+        meta: { title: '智能体编排', group: '智能体平台', icon: 'Share', roles: ['admin', 'approver'] }
+      },
+      {
+        path: 'multi-agent',
+        name: 'multi-agent',
+        component: () => import('../views/MultiAgentView.vue'),
+        meta: { title: '多智能体协同研判', group: '智能体平台', icon: 'Share', roles: ['admin', 'approver'] }
+      },
+      {
+        path: 'mcp',
+        name: 'mcp',
+        component: () => import('../views/McpView.vue'),
+        meta: { title: 'MCP 协议服务', group: '智能体平台', icon: 'Connection', roles: ['admin', 'approver'] }
       },
       {
         path: 'knowledge',
         name: 'knowledge',
         component: () => import('../views/KnowledgeView.vue'),
-        meta: { title: '文档列表', group: '知识库管理', icon: 'Document', roles: ['admin', 'technician', 'approver', 'viewer'] }
+        meta: { title: '文档列表', group: '知识库管理', icon: 'Document', roles: ['admin', 'approver'] }
       },
       {
         path: 'workbench',

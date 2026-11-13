@@ -640,12 +640,12 @@ def test_search_weight_parameter_changes_ranking(client, tech_headers):
     assert keyword["hits"][0]["score"] != semantic["hits"][0]["score"]
 
 
-def test_knowledge_file_update_syncs_index(client, tech_headers):
+def test_knowledge_file_update_syncs_index(client, tech_headers, admin_headers):
     """R-08：更新资料后旧分块失效，新检索不再返回旧内容。"""
     old_text = "甘谷云路测试资料旧版本：本段仅用于验证索引同步的旧内容关键词甲乙丙。"
     new_text = "甘谷云路测试资料新版本：本段仅用于验证索引同步的新内容关键词丁戊己。"
     files = {"file": ("sync_test.txt", old_text.encode("utf-8"), "text/plain")}
-    created = client.post(f"{API}/knowledge/files", files=files, headers=tech_headers).json()["data"]["file"]
+    created = client.post(f"{API}/knowledge/files", files=files, headers=admin_headers).json()["data"]["file"]
     file_no = created["file_no"]
     try:
         old_hit = client.post(
@@ -653,10 +653,18 @@ def test_knowledge_file_update_syncs_index(client, tech_headers):
         ).json()["data"]["hits"]
         assert any(hit["chunk_no"].startswith(file_no) for hit in old_hit), "新入库资料应可被检索到"
 
-        updated = client.put(
+        # 收紧后：技术员写操作应被拒绝（仅管理员）
+        denied = client.put(
             f"{API}/knowledge/files/{file_no}",
             files={"file": ("sync_test.txt", new_text.encode("utf-8"), "text/plain")},
             headers=tech_headers,
+        )
+        assert denied.status_code == 403
+
+        updated = client.put(
+            f"{API}/knowledge/files/{file_no}",
+            files={"file": ("sync_test.txt", new_text.encode("utf-8"), "text/plain")},
+            headers=admin_headers,
         ).json()
         assert updated["code"] == 0, updated
         assert updated["data"]["file"]["chunk_count"] >= 1
@@ -670,7 +678,7 @@ def test_knowledge_file_update_syncs_index(client, tech_headers):
         assert all("甲乙丙" not in hit["content"] for hit in stale), "旧分块不应再进入检索结果"
         assert any("丁戊己" in hit["content"] for hit in fresh), "更新后的分块应可检索"
     finally:
-        client.delete(f"{API}/knowledge/files/{file_no}", headers=tech_headers)
+        client.delete(f"{API}/knowledge/files/{file_no}", headers=admin_headers)
 
 
 def test_agent_runs_scoped_to_owner(client, tech_headers, viewer_headers, admin_headers):

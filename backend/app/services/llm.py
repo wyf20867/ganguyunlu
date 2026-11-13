@@ -183,6 +183,172 @@ def chat(
     return _openai_chat(cfg, messages, tools, temperature, limit)
 
 
+def _merge_delta_calls(agg: dict[int, dict], deltas: list[dict]) -> None:
+    """按 index 合并流式 tool_calls 分片（arguments 是逐字符下发的字符串）。"""
+    for item in deltas or []:
+        idx = int(item.get("index") or 0)
+        slot = agg.setdefault(
+            idx, {"id": None, "type": "function", "function": {"name": "", "arguments": ""}}
+        )
+        if item.get("id"):
+            slot["id"] = item["id"]
+        fn = item.get("function") or {}
+        if fn.get("name"):
+            slot["function"]["name"] += fn["name"]
+        if fn.get("arguments"):
+            slot["function"]["arguments"] += fn["arguments"]
+
+
+def chat_stream(
+    cfg: LLMConfig,
+    messages: list[dict[str, Any]],
+    tools: list[dict] | None = None,
+    temperature: float = 0.1,
+    timeout: float | None = None,
+):
+    """真·token 级流式对话：逐帧 yield 增量事件，最后 yield 一条完整响应。
+
+    事件：{"kind": "content"|"reasoning"|"tool_calls"|"done"|"error", ...}
+    - content / reasoning：模型逐 token 输出，上层可实时推给前端；
+    - tool_calls：工具调用分片，上层按 index 聚合；
+    - done：{"response": OpenAI 风格完整响应}，保证不改动原有 function calling 循环；
+    - error：流式不可用（超时/网络/服务端不支持 stream），上层应回退到 chat()。
+    """
+    if not cfg.enabled:
+        yield {"kind": "error", "message": "模型链路未启用"}
+        return
+    limit = float(timeout if timeout is not None else cfg.timeout)
+    is_ollama = provider(cfg) == "ollama"
+    headers = {"Content-Type": "application/json"}
+    if cfg.api_key:
+        headers["Authorization"] = f"Bearer {cfg.api_key}"
+    if is_ollama:
+        url = f"{cfg.base_url.rstrip('/')}/api/chat"
+        payload: dict[str, Any] = {
+            "model": cfg.model,
+            "messages": _messages_for_ollama(messages),
+            "stream": True,
+            "think": False,
+            "keep_alive": "10m",
+            "options": {"temperature": temperature, "num_predict": 384},
+        }
+    else:
+        url = f"{cfg.base_url.rstrip('/')}/chat/completions"
+        payload = {
+            "model": cfg.model,
+            "messages": messages,
+            "temperature": temperature,
+            "stream": True,
+        }
+    if tools:
+        payload["tools"] = tools
+        if not is_ollama:
+            payload["tool_choice"] = "auto"
+
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    agg_calls: dict[int, dict] = {}
+    ollama_calls: list[dict] = []
+    finish_reason: str | None = None
+    try:
+        with httpx.stream(
+            "POST", url, json=payload, headers=headers, timeout=httpx.Timeout(limit)
+        ) as response:
+            response.raise_for_status()
+            for raw in response.iter_lines():
+                line = (raw or "").strip()
+                if not line:
+                    continue
+                if is_ollama:
+                    try:
+                        chunk = json.loads(line)
+                    except ValueError:
+                        continue
+                    if chunk.get("error"):
+                        raise RuntimeError(str(chunk["error"]))
+                    message = chunk.get("message") or {}
+                    content = message.get("content") or ""
+                    if content:
+                        content_parts.append(content)
+                        yield {"kind": "content", "delta": content}
+                    reasoning = message.get("thinking") or message.get("reasoning") or ""
+                    if reasoning:
+                        reasoning_parts.append(reasoning)
+                        yield {"kind": "reasoning", "delta": reasoning}
+                    if message.get("tool_calls"):
+                        ollama_calls = message["tool_calls"]
+                        yield {"kind": "tool_calls", "deltas": ollama_calls}
+                    if chunk.get("done"):
+                        break
+                else:
+                    if not line.startswith("data:"):
+                        continue
+                    data = line[5:].strip()
+                    if data == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        continue
+                    choice = (chunk.get("choices") or [{}])[0]
+                    delta = choice.get("delta") or {}
+                    content = delta.get("content") or ""
+                    if content:
+                        content_parts.append(content)
+                        yield {"kind": "content", "delta": content}
+                    reasoning = delta.get("reasoning_content") or delta.get("reasoning") or ""
+                    if reasoning:
+                        reasoning_parts.append(reasoning)
+                        yield {"kind": "reasoning", "delta": reasoning}
+                    if delta.get("tool_calls"):
+                        _merge_delta_calls(agg_calls, delta["tool_calls"])
+                        yield {"kind": "tool_calls", "deltas": delta["tool_calls"]}
+                    if choice.get("finish_reason"):
+                        finish_reason = choice["finish_reason"]
+    except (httpx.HTTPError, httpx.TimeoutException, ValueError, RuntimeError) as exc:
+        logger.warning("[%s] 流式调用失败，上层将回退非流式：%s", cfg.label, exc)
+        yield {"kind": "error", "message": str(exc)}
+        return
+
+    if is_ollama:
+        normalized = _normalize_ollama(
+            {
+                "model": cfg.model,
+                "message": {
+                    "content": "".join(content_parts),
+                    "tool_calls": ollama_calls,
+                },
+            },
+            cfg.model,
+        )
+        yield {"kind": "done", "response": normalized}
+        return
+    tool_calls = [agg_calls[key] for key in sorted(agg_calls)]
+    for index, call in enumerate(tool_calls):
+        call["id"] = call.get("id") or f"call_{index + 1}"
+        call["type"] = "function"
+    yield {
+        "kind": "done",
+        "response": {
+            "id": f"chatcmpl-{int(time.time() * 1000)}",
+            "object": "chat.completion",
+            "model": cfg.model,
+            "provider": "openai_compatible",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": "".join(content_parts),
+                        "tool_calls": tool_calls,
+                    },
+                    "finish_reason": finish_reason or ("tool_calls" if tool_calls else "stop"),
+                }
+            ],
+        },
+    }
+
+
 def _ollama_models(cfg: LLMConfig, timeout: float = 5.0) -> tuple[bool, list[str], str]:
     try:
         response = httpx.get(f"{cfg.base_url.rstrip('/')}/api/tags", timeout=timeout)
