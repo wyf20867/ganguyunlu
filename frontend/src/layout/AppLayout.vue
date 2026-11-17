@@ -16,11 +16,11 @@
             @click="toggleGroup(group.title)"
           >
             <span>{{ group.title }}</span>
-            <el-icon class="group-arrow" :class="{ open: groupOpen[group.title] }"><ArrowDown /></el-icon>
+            <el-icon class="group-arrow" :class="{ open: isOpen(group.title) }"><ArrowDown /></el-icon>
           </div>
           <!-- 普通分组：常显小标题；standalone 组不渲染标题 -->
           <div v-else-if="!group.standalone" class="nav-group-plain">{{ group.title }}</div>
-          <template v-if="!group.collapsible || groupOpen[group.title]">
+          <template v-if="!group.collapsible || isOpen(group.title)">
             <div
               v-for="item in group.items"
               :key="item.path"
@@ -85,12 +85,9 @@
 <script setup>
 import { reactive, computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  Odometer, ChatDotRound, DataAnalysis, Cpu, Share, Document,
-  EditPen, TrendCharts, Checked, Tickets, User, Coin,
-  ArrowDown, SwitchButton, Fold, Expand, Connection
-} from '@element-plus/icons-vue'
+import { Coin, ArrowDown, SwitchButton, Fold, Expand } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
+import { buildNavMenus } from '../router/nav'
 import { knowledgeApi } from '../api'
 
 const route = useRoute()
@@ -99,8 +96,9 @@ const auth = useAuthStore()
 
 // 分组收缩状态：默认全部展开，点击分组标题切换
 const groupOpen = reactive({})
+const isOpen = (title) => groupOpen[title] !== false
 function toggleGroup(title) {
-  groupOpen[title] = !groupOpen[title]
+  groupOpen[title] = !isOpen(title)
 }
 
 // 整条侧栏折叠：状态存 localStorage，刷新后保持；切换后触发 resize 让图表重绘
@@ -130,68 +128,16 @@ onMounted(async () => {
   }
 })
 
-const allMenus = [
-  {
-    title: '工作台',
-    items: [
-      { path: '/dashboard', title: '首页', icon: Odometer, roles: ['admin', 'technician', 'approver', 'viewer'] },
-    ],
-  },
-  // 「智能问答」是 RAG + Agent 统一链路的主入口，独立成一级菜单
-  {
-    title: '__standalone_agent__',
-    standalone: true,
-    items: [
-      { path: '/agent', title: '智能问答', icon: ChatDotRound, roles: ['admin', 'technician', 'approver', 'viewer'] },
-    ],
-  },
-  {
-    title: '智能体平台',
-    collapsible: true,
-    items: [
-      { path: '/evaluation', title: '问答评估', icon: DataAnalysis, roles: ['admin', 'technician', 'approver', 'viewer'] },
-      { path: '/models', title: '模型服务管理', icon: Cpu, roles: ['admin', 'technician', 'approver', 'viewer'] },
-      { path: '/orchestration', title: '智能体编排', icon: Share, roles: ['admin', 'technician', 'approver', 'viewer'] },
-      { path: '/multi-agent', title: '多智能体协同研判', icon: Share, roles: ['admin', 'approver'] },
-      { path: '/mcp', title: 'MCP 协议服务', icon: Connection, roles: ['admin', 'approver'] },
-    ],
-  },
-  {
-    title: '知识库管理',
-    collapsible: true,
-    items: [
-      { path: '/knowledge', title: '文档列表', icon: Document, roles: ['admin', 'technician', 'approver', 'viewer'], badge: true },
-    ],
-  },
-  {
-    title: '业务管理',
-    items: [
-      { path: '/workbench', title: '巡查工作台', icon: EditPen, roles: ['admin', 'technician', 'approver'] },
-      { path: '/analysis', title: '路段分析', icon: TrendCharts, roles: ['admin', 'technician', 'approver', 'viewer'] },
-      { path: '/plans', title: '审核发布', icon: Checked, roles: ['admin', 'technician', 'approver'] },
-      { path: '/orders', title: '工单中心', icon: Tickets, roles: ['admin', 'technician', 'approver', 'viewer'] },
-    ],
-  },
-  {
-    title: '系统管理',
-    items: [
-      { path: '/system', title: '用户与矿区', icon: User, roles: ['admin'] },
-    ],
-  },
-]
-
+// 侧栏菜单由路由表派生：当前角色无权限的页面不会出现在菜单里，
+// 因此不存在"能点进去、点完被弹回首页"的路径。
 const visibleMenus = computed(() =>
-  allMenus
-    .map((g) => {
-      if (groupOpen[g.title] === undefined) groupOpen[g.title] = true
-      return {
-        ...g,
-        items: g.items
-          .filter((m) => m.roles.includes(auth.role))
-          .map((m) => (m.badge && docCount.value ? { ...m, badge: docCount.value } : m)),
-      }
-    })
-    .filter((g) => g.items.length)
+  buildNavMenus(auth.role).map((group) => ({
+    ...group,
+    items: group.items.map((item) => ({
+      ...item,
+      badge: item.badgeKey === 'knowledge' ? docCount.value || '' : ''
+    }))
+  }))
 )
 
 function go(item) {
@@ -208,18 +154,18 @@ function onLogout() {
 .app-shell {
   display: flex;
   height: 100vh;
-  background: #f2f3f5;
+  background: var(--bg);
 }
 /* ---------- 侧边栏 ---------- */
 .app-sidebar {
-  width: 224px;
+  width: 232px;
   flex: none;
   display: flex;
   flex-direction: column;
   background: #fff;
-  border-right: 1px solid #ebedf0;
+  border-right: 1px solid var(--line);
   overflow: hidden;
-  transition: width .22s ease, opacity .18s ease, border-color .22s ease;
+  transition: width .22s var(--ease), opacity .18s ease, border-color .22s ease;
 }
 /* 整条侧栏折叠：宽度归零，内容区自动占满；内部元素用固定宽度避免挤压换行 */
 .app-shell.is-collapsed .app-sidebar {
@@ -228,145 +174,159 @@ function onLogout() {
   border-right: 0;
   pointer-events: none;
 }
-.app-sidebar > * { flex: none; width: 224px; }
+.app-sidebar > * { flex: none; width: 232px; }
 .side-nav { flex: 1 1 auto; min-height: 0; }
+
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 18px 20px 14px;
+  gap: 11px;
+  padding: 19px 20px 17px;
   cursor: pointer;
+  user-select: none;
 }
 .brand-logo {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #2f6b9d, #285c88);
+  background: linear-gradient(140deg, #3a7cad 0%, #2f6b9d 52%, #235a86 100%);
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 4px 12px -4px rgba(47, 107, 157, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform var(--dur) var(--ease);
 }
+.brand:hover .brand-logo { transform: translateY(-1px); }
 .brand-name {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-  color: #1f2430;
-  letter-spacing: 0.5px;
+  color: var(--text);
+  letter-spacing: 0.8px;
 }
+
+/* 导航：分组标题与条目共用一套排版节奏 */
 .side-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 12px 12px;
+  padding: 2px 12px 14px;
+  scrollbar-width: thin;
+}
+.nav-group-title,
+.nav-group-plain {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #9aa7b8;
+  padding: 9px 10px 5px;
 }
 .nav-group-title {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #6b7280;
-  padding: 9px 12px;
-  margin: 10px 0 4px;
-  border: 1px solid #ebedf0;
-  border-radius: 8px;
-  background: #fafafa;
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
   cursor: pointer;
   user-select: none;
-  transition: background .15s, border-color .15s, color .15s;
+  transition: color var(--dur) var(--ease);
 }
-.nav-group-title:first-child { margin-top: 4px; }
-.nav-group-plain {
-  font-size: 11px;
-  color: #9aa1ad;
-  padding: 14px 10px 6px;
-  letter-spacing: 0.5px;
-}
-.nav-group-title:hover {
-  color: #4b5563;
-  border-color: #c9dcec;
-  background: #f7f7f9;
-}
+.nav-group-title:first-child { margin-top: 2px; }
+.nav-group-title:hover { color: var(--brand-600); }
 .group-arrow {
-  font-size: 14px;
-  color: #b7bdc9;
-  transition: transform .2s;
+  font-size: 12px;
+  color: #c3ccd8;
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
 }
-.nav-group-title:hover .group-arrow { color: #285c88; }
+.nav-group-title:hover .group-arrow { color: var(--brand-500); }
 .group-arrow.open { transform: rotate(0deg); }
 .group-arrow:not(.open) { transform: rotate(-90deg); }
+
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  margin: 2px 0;
-  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 1px 0;
+  border-radius: 9px;
   font-size: 13.5px;
-  color: #4b5563;
+  color: #46566b;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
-.nav-item:hover { background: #f5f5f7; color: #1f2430; }
+.nav-item:hover { background: #f5f8fc; color: var(--text); }
 .nav-item.active {
-  background: #e9f1f8;
-  color: #27587f;
+  background: linear-gradient(90deg, var(--brand-100) 0%, #f3f8fc 100%);
+  color: var(--brand-800);
   font-weight: 600;
+}
+/* 选中态左侧指示条：列表当前项的强锚点 */
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-600);
 }
 .nav-item-standalone {
-  margin: 10px 0 8px;
-  padding: 10px 12px;
+  margin: 4px 0 6px;
+  padding: 9px 10px;
   font-size: 13.5px;
   font-weight: 600;
-  color: #27587f;
-  background: #fafbfd;
-  border: 1px solid #d7e6f4;
+  color: var(--brand-700);
+  background: #f8fbfe;
+  border: 1px solid #dcE9f4;
 }
-.nav-item-standalone:hover {
-  background: #f0f7ff;
-  border-color: #b9d5ef;
-  color: #1d567f;
-}
-.nav-item-standalone.active {
-  background: #e9f1f8;
-  border-color: #b9d5ef;
-  color: #27587f;
-}
-.nav-ico { font-size: 16px; }
+.nav-item-standalone:hover { background: var(--brand-50); border-color: var(--brand-200); color: var(--brand-800); }
+.nav-item-standalone.active { background: var(--brand-100); border-color: var(--brand-200); color: var(--brand-800); }
+
+.nav-ico { font-size: 15px; color: #8394a8; transition: color var(--dur) var(--ease); }
+.nav-item:hover .nav-ico { color: #5d7793; }
+.nav-item.active .nav-ico { color: var(--brand-600); }
 .nav-badge {
   margin-left: auto;
   min-width: 20px;
   height: 18px;
   padding: 0 6px;
-  border-radius: 9px;
-  background: #d3e3f0;
-  color: #27587f;
+  border-radius: 999px;
+  background: var(--brand-100);
+  color: var(--brand-700);
   font-size: 11px;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
 }
+
 .side-user {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 12px 16px;
-  border-top: 1px solid #f0f0f2;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(180deg, #fbfcfe, #fff);
 }
 .side-avatar {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2f6b9d, #285c88);
+  background: linear-gradient(140deg, #4a83b0, #27587f);
   color: #fff;
-  font-size: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 2px 8px -2px rgba(47, 107, 157, 0.5);
 }
 .side-user-meta { flex: 1; min-width: 0; }
-.side-user-name { font-size: 13px; font-weight: 600; color: #1f2430; }
-.side-user-role { font-size: 11px; color: #9aa1ad; }
-.side-logout { color: #9aa1ad; cursor: pointer; }
-.side-logout:hover { color: #ef4444; }
+.side-user-name { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.4; }
+.side-user-role { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.side-logout { color: #a9b4c2; cursor: pointer; transition: color var(--dur) var(--ease); }
+.side-logout:hover { color: #c0392b; }
 
 /* ---------- 顶栏 + 内容 ---------- */
 .app-body {
@@ -378,14 +338,17 @@ function onLogout() {
 .app-topbar {
   height: 56px;
   flex: none;
-  background: #fff;
-  border-bottom: 1px solid #ebedf0;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: saturate(180%) blur(10px);
+  border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  padding: 0 26px;
+  position: relative;
+  z-index: 10;
 }
-.crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.crumbs { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .sidebar-toggle {
   display: inline-flex;
   align-items: center;
@@ -394,37 +357,63 @@ function onLogout() {
   height: 28px;
   margin-right: 4px;
   padding: 0;
-  border: 1px solid #e8edf3;
+  border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
-  color: #6b7280;
+  color: var(--text-2);
   cursor: pointer;
   flex: none;
-  transition: background .15s, color .15s, border-color .15s;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
 }
-.sidebar-toggle:hover { background: #eef5fc; color: #285c88; border-color: #c9dcec; }
-.sidebar-toggle:focus-visible { outline: 2px solid #2f6b9d; outline-offset: 2px; }
-.crumb-root { color: #9aa1ad; }
-.crumb-sep { color: #d3d7de; }
-.crumb-cur { color: #1f2430; font-weight: 600; }
-.top-right { display: flex; align-items: center; gap: 16px; font-size: 12.5px; }
-.sys-status { display: inline-flex; align-items: center; gap: 6px; color: #16a34a; }
+.sidebar-toggle:hover { background: var(--brand-50); color: var(--brand-700); border-color: var(--brand-200); }
+.sidebar-toggle:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.crumb-root { color: #94a1b2; }
+.crumb-sep { color: #d5dce5; font-size: 11px; }
+.crumb-cur { color: var(--text); font-weight: 600; }
+.top-right { display: flex; align-items: center; gap: 12px; font-size: 12.5px; }
+.sys-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--success-soft);
+  color: #0f6b4c;
+  font-size: 12px;
+}
 .sys-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
+  background: #16a06b;
+  box-shadow: 0 0 0 3px rgba(22, 160, 107, 0.14);
+  animation: sys-breathe 2.6s ease-in-out infinite;
 }
-.top-role { color: #285c88; font-weight: 600; }
-.top-logout { font-size: 16px; color: #9aa1ad; cursor: pointer; }
-.top-logout:hover { color: #ef4444; }
+@keyframes sys-breathe {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(22, 160, 107, 0.14); }
+  50% { box-shadow: 0 0 0 5px rgba(22, 160, 107, 0.05); }
+}
+.top-role {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--brand-50);
+  color: var(--brand-700);
+  font-weight: 600;
+  font-size: 12px;
+}
+.top-logout { font-size: 16px; color: #a9b4c2; cursor: pointer; transition: color var(--dur) var(--ease); }
+.top-logout:hover { color: #c0392b; }
+
 .app-content {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden; /* 横向滚动交给表格容器内部，整页不左右晃 */
-  padding: 20px 24px;
+  padding: 22px 26px 30px;
+  background:
+    radial-gradient(900px 320px at 10% -10%, #eaf0f8 0%, rgba(234, 240, 248, 0) 62%),
+    var(--bg);
 }
 
 .fade-enter-active, .fade-leave-active { transition: opacity .18s; }

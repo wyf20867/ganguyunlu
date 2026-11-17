@@ -4,7 +4,10 @@
     <div class="card chat-card">
       <div ref="msgBox" class="msg-box" @scroll.passive="onMsgScroll">
         <div v-if="!messages.length" class="welcome">
+          <div class="welcome-mark"><el-icon :size="22"><MagicStick /></el-icon></div>
           <div class="welcome-title">你好，我是甘谷云路智能助手</div>
+          <div class="welcome-sub">结合养护规范条文与实时路况数据作答，每条结论可追溯到原始依据</div>
+          <div class="example-label">试着这样问</div>
           <div class="example-row">
             <span v-for="q in samples" :key="q" class="chip" @click="send(q)">{{ q }}</span>
           </div>
@@ -229,7 +232,7 @@
       <div class="card kb-card">
         <div class="side-card-head">
           <span class="side-card-title"><el-icon><Collection /></el-icon> 知识库概览</span>
-          <el-link type="primary" :underline="false" @click="router.push('/knowledge')">管理 →</el-link>
+          <el-link v-if="canManageKnowledge" type="primary" :underline="false" @click="router.push('/knowledge')">管理 →</el-link>
         </div>
         <div class="kb-body">
           <div class="kb-stat">
@@ -272,8 +275,13 @@ import {
 } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { agentApi, knowledgeApi } from '../api'
+import { useAuthStore } from '../stores/auth'
+import { canVisit } from '../router/nav'
 
 const router = useRouter()
+const auth = useAuthStore()
+// 知识库管理是受限页面：无权限时隐藏入口，避免点进去被守卫弹回
+const canManageKnowledge = computed(() => canVisit('knowledge', auth.role))
 
 const form = reactive({ query: '' })
 const ragOn = ref(true)
@@ -672,13 +680,47 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.chat-page { display: flex; gap: 16px; align-items: stretch; height: calc(100vh - 96px); min-height: 520px; }
+.chat-page { display: flex; gap: 16px; align-items: stretch; height: calc(100vh - 108px); min-height: 520px; }
 /* 左侧对话卡 */
 .chat-card { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; padding: 14px 16px 10px; }
 /* 欢迎区 */
-.welcome { padding: 48px 24px 24px; text-align: center; }
-.welcome-title { font-size: 20px; font-weight: 650; color: var(--navy); margin-bottom: 10px; }
-.welcome .example-row { justify-content: center; }
+.welcome {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.welcome-mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(140deg, #4a83b0 0%, #2f6b9d 55%, #27587f 100%);
+  box-shadow: 0 12px 26px -14px rgba(47, 107, 157, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  margin-bottom: 18px;
+}
+.welcome-title { font-size: 21px; font-weight: 650; color: var(--text); margin-bottom: 9px; letter-spacing: 0.2px; }
+.welcome-sub { font-size: 13px; color: var(--muted); margin-bottom: 28px; max-width: 520px; line-height: 1.7; }
+.example-label { font-size: 11.5px; color: #9aa7b8; letter-spacing: 1.2px; margin-bottom: 12px; }
+.welcome .example-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  max-width: 700px;
+}
+.welcome .example-row .chip {
+  padding: 7px 14px;
+  font-size: 12.5px;
+  background: #fff;
+  border-color: var(--line-strong);
+}
 /* 消息区 */
 .msg-box { flex: 1; min-height: 320px; overflow-y: auto; padding: 4px 4px 8px; }
 .msg-box::-webkit-scrollbar { width: 6px; }
@@ -728,7 +770,7 @@ onMounted(async () => {
 .back-bottom { position: absolute; right: 20px; bottom: 132px; z-index: 6; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14); }
 /* 输入区 */
 .composer { flex: none; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 8px; background: #fff; transition: border-color 0.2s, box-shadow 0.2s; }
-.composer:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(22, 119, 255, 0.08); }
+.composer:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(47, 107, 157, 0.08); }
 .composer :deep(.el-textarea__inner) { border: none; box-shadow: none; padding: 4px 2px; background: transparent; }
 .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
 /* RAG 开关胶囊 */
@@ -756,15 +798,35 @@ onMounted(async () => {
 .side-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; color: var(--navy); }
 .hist-sub { font-size: 12px; padding: 0 16px; }
 .new-chat-wrap { padding: 10px 16px 4px; }
-.new-chat-btn { width: 100%; border-radius: 10px; border-color: #c9dcec; color: #27587f; }
+.new-chat-btn { width: 100%; border-radius: 10px; border-color: var(--brand-200); color: var(--brand-700); }
 .hist-list { flex: 1; min-height: 140px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px; }
 .hist-list :deep(.el-empty) { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0; }
 .hist-list::-webkit-scrollbar { width: 6px; }
 .hist-list::-webkit-scrollbar-thumb { background: #d8dce3; border-radius: 3px; }
-.hist-item { display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px; border-radius: 10px; cursor: pointer; transition: background 0.15s; }
-.hist-item:hover { background: #f5f7fa; }
-.hist-item.current { background: #e9f1f8; box-shadow: inset 0 0 0 1px #c9dcec; }
-.hist-item.current .history-q { color: var(--navy); font-weight: 600; }
+.hist-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  margin-bottom: 2px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+.hist-item:hover { background: #f5f8fc; }
+.hist-item.current { background: var(--brand-100); }
+.hist-item.current::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 2.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brand-600);
+}
+.hist-item.current .history-q { color: var(--brand-800); font-weight: 600; }
 .hist-ico { color: #b0b4bb; margin-top: 3px; flex: none; }
 .hist-meta { flex: 1; min-width: 0; }
 .history-q { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -874,7 +936,7 @@ onMounted(async () => {
 .cite-detail-quote { background: #f8fafc; border-left: 3px solid var(--brand); border-radius: 6px; padding: 10px 12px; white-space: pre-wrap; }
 .cite-detail-content { margin-top: 10px; max-height: 45vh; overflow-y: auto; white-space: pre-wrap; color: #334155; }
 /* 实时执行过程：工具调用状态、当前推理、边界提示 */
-.run-progress { margin-bottom: 10px; border: 1px solid #e8eef4; border-radius: 8px; background: #f8fafc; padding: 8px 10px; font-size: 12px; }
+.run-progress { margin-bottom: 10px; border: 1px solid #e8edf3; border-radius: 8px; background: #f8fafc; padding: 8px 10px; font-size: 12px; }
 .rp-head { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #334155; }
 .rp-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; flex: none; }
 .rp-dot.live { animation: rp-pulse 1.1s ease-in-out infinite; }
@@ -882,8 +944,8 @@ onMounted(async () => {
 .rp-hint { color: #64748b; margin-top: 5px; }
 .rp-line { display: flex; gap: 6px; margin-top: 4px; color: #475569; line-height: 1.5; word-break: break-all; }
 .rp-line.running { color: #2563eb; }
-.rp-line.done { color: #16a34a; }
-.rp-line.fail, .rp-line.warn { color: #dc2626; }
+.rp-line.done { color: #12805a; }
+.rp-line.fail, .rp-line.warn { color: #c0392b; }
 .rp-state { flex: none; font-weight: 700; }
 .tool-source { width: 130px; }
 .stop-btn { margin-right: 8px; }

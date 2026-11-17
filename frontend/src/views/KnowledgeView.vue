@@ -52,7 +52,11 @@
           <el-table-column label="原文字数" width="110" align="center">
             <template #default="{ row }">{{ formatChars(row.char_count) }}</template>
           </el-table-column>
-          <el-table-column prop="created_at" label="添加时间" width="180" />
+          <el-table-column prop="created_at" label="添加时间" width="164">
+            <template #default="{ row }">
+              <span class="time-cell">{{ formatTime(row.created_at) }}</span>
+            </template>
+          </el-table-column>
           <el-table-column label="操作" width="220" align="right" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openPreview(row)">预览</el-button>
@@ -189,6 +193,13 @@ function formatSize(bytes) {
 function formatChars(n) {
   if (n == null) return '—'
   return n >= 10000 ? `${(n / 10000).toFixed(1)} 万` : String(n)
+}
+
+// ISO 时间统一显示为「YYYY-MM-DD HH:mm:ss」，去掉 T 与微秒，避免表格内折行
+function formatTime(value) {
+  if (!value) return '—'
+  const text = String(value).replace('T', ' ')
+  return text.length > 19 ? text.slice(0, 19) : text
 }
 
 async function loadFiles() {
@@ -347,7 +358,7 @@ onMounted(loadAll)
   max-width: 1200px;
   margin: 0 auto;
   /* 固定整屏高度：页头与分页不动，仅表格区域内部滚动 */
-  height: calc(100vh - 96px);
+  height: calc(100vh - 108px);
   min-height: 460px;
   display: flex;
   flex-direction: column;
@@ -361,12 +372,30 @@ onMounted(loadAll)
   display: flex;
   flex-direction: column;
 }
-.table-wrap { flex: 1; min-height: 0; }
+.table-wrap { flex: 1; min-height: 0; position: relative; }
+/* 表格在固定高度容器内滚动：底部渐隐遮罩提示还有更多行，避免出现"半行被硬切"的观感 */
+.table-wrap::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 8px;
+  bottom: 0;
+  height: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9));
+  pointer-events: none;
+  z-index: 3;
+}
 /* 表格内部滚动时固定表头、滚动条细化 */
 .table-wrap :deep(.el-table) { height: 100%; }
 .table-wrap :deep(.el-scrollbar__bar.is-vertical) { width: 7px; }
 .table-wrap :deep(.el-table__body-wrapper) { overscroll-behavior: contain; }
 .list-head { display: flex; align-items: center; gap: 10px; }
+.time-cell {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .list-title { font-size: 15px; font-weight: 600; }
 .list-refresh { margin-left: auto; }
 
@@ -376,7 +405,7 @@ onMounted(loadAll)
   height: 34px;
   border-radius: 8px;
   background: #e9f1f8;
-  color: #285c88;
+  color: #27587f;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -421,7 +450,7 @@ onMounted(loadAll)
 .upload-size { font-size: 11.5px; flex: none; }
 .upload-remove { color: #b7bdc9; cursor: pointer; }
 .upload-remove:hover { color: #ef4444; }
-.upload-error { font-size: 11.5px; color: #dc2626; margin-top: 4px; padding-left: 24px; }
+.upload-error { font-size: 11.5px; color: #c0392b; margin-top: 4px; padding-left: 24px; }
 .upload-footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 6px; font-size: 12px; }
 .upload-btns { display: flex; gap: 8px; }
 .import-note { margin-top: 12px; font-size: 12px; line-height: 1.6; }

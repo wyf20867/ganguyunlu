@@ -48,7 +48,7 @@
           </el-table-column>
           <el-table-column label="人工" width="56" align="center">
             <template #default="{ row }">
-              <el-icon v-if="row.need_manual" color="#d97706"><WarningFilled /></el-icon>
+              <el-icon v-if="row.need_manual" color="#b3701a"><WarningFilled /></el-icon>
               <span v-else class="muted">—</span>
             </template>
           </el-table-column>
@@ -722,7 +722,7 @@ onMounted(async () => {
 }
 .record-table :deep(.el-table__body tr) { cursor: pointer; }
 .record-table :deep(.el-table__body tr:hover > td) { background: #f6faff; }
-.record-table :deep(.el-table__body tr.current-row > td) { background: #eff6ff; }
+.record-table :deep(.el-table__body tr.current-row > td) { background: #f2f8fc; }
 
 .detail-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .head-left { min-width: 0; }
@@ -732,13 +732,13 @@ onMounted(async () => {
 
 /* 关键信息四宫格：填充右侧横向留白 */
 .fact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-.fact { background: linear-gradient(180deg, #fbfdff, #f6f9fd); border: 1px solid #e8eef4; border-radius: 9px; padding: 8px 10px; }
+.fact { background: linear-gradient(180deg, #fbfdff, #f6f9fd); border: 1px solid #e8edf3; border-radius: 9px; padding: 8px 10px; }
 .fact label { display: block; font-size: 10.5px; color: #94a3b8; margin-bottom: 3px; }
 .fact b { font-size: 13px; color: #0f2744; font-weight: 600; word-break: break-all; }
 
 .step-bar { display: flex; gap: 6px; margin: 14px 0 12px; }
-.step-bar span { flex: 1; text-align: center; font-size: 11px; color: #94a3b8; background: #f1f5f9; border-radius: 6px; padding: 5px 0; border: 1px solid #e8eef4; }
-.step-bar span.done { color: #1677ff; background: #eff6ff; border-color: #bfdbfe; font-weight: 600; }
+.step-bar span { flex: 1; text-align: center; font-size: 11px; color: #94a3b8; background: #f1f5f9; border-radius: 6px; padding: 5px 0; border: 1px solid #e8edf3; }
+.step-bar span.done { color: #2f6b9d; background: #f2f8fc; border-color: #cfe0ee; font-weight: 600; }
 .success-strip { border-color: #bbf7d0; background: #f0fdf4; color: #166534; }
 .reject-strip { border-color: #fecaca; background: #fef2f2; color: #991b1b; }
 .reject-guide { font-size: 12px; margin-top: 4px; color: #b45309; line-height: 1.7; }
@@ -752,30 +752,30 @@ onMounted(async () => {
   width: 64px;
   height: 48px;
   border-radius: 6px;
-  border: 1px solid #e8eef4;
+  border: 1px solid #e8edf3;
   cursor: zoom-in;
 }
-.raw-box { background: #f8fafc; border: 1px solid #e8eef4; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.raw-box { background: #f8fafc; border: 1px solid #e8edf3; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
 .raw-label { font-size: 11px; color: #94a3b8; margin-bottom: 6px; }
 .raw-text { font-size: 13px; line-height: 1.8; color: #334155; }
 .raw-foot { display: flex; gap: 18px; color: #94a3b8; font-size: 11px; margin-top: 8px; }
 .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .extract-meta { display: flex; gap: 14px; flex-wrap: wrap; color: #64748b; font-size: 11px; background: #f8fafc; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
 .attach-card { border: 1px solid #dbeafe; background: #f6fbff; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; }
-.attach-title { font-size: 12px; color: #1677ff; font-weight: 600; margin-bottom: 8px; }
+.attach-title { font-size: 12px; color: #2f6b9d; font-weight: 600; margin-bottom: 8px; }
 .attach-grid { display: grid; grid-template-columns: 1.6fr 1fr 0.8fr 0.8fr; gap: 8px; font-size: 12px; }
 .attach-grid label { display: block; color: #94a3b8; font-size: 10px; margin-bottom: 2px; }
 .attach-grid b { color: #1e3a5f; font-weight: 600; }
 .pending-tip { margin-top: 8px; color: #b45309; font-size: 11px; }
 .manual-attach { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.form-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 12px 0 8px; border-left: 3px solid #1677ff; padding-left: 8px; }
+.form-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 12px 0 8px; border-left: 3px solid #2f6b9d; padding-left: 8px; }
 .spec-row { display: grid; grid-template-columns: 1.4fr 0.8fr 0.8fr; gap: 6px; width: 100%; }
 .manual-check { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
 .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
 .review-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px dashed #eef2f7; font-size: 12px; }
-.review-dot { width: 7px; height: 7px; background: #1677ff; border-radius: 50%; margin-top: 5px; flex: 0 0 7px; }
-.low-conf { color: #d97706; font-weight: 600; }
-.ok-conf { color: #16a34a; font-weight: 600; }
+.review-dot { width: 7px; height: 7px; background: #2f6b9d; border-radius: 50%; margin-top: 5px; flex: 0 0 7px; }
+.low-conf { color: #b3701a; font-weight: 600; }
+.ok-conf { color: #12805a; font-weight: 600; }
 .empty-state { text-align: center; padding: 56px 24px; color: #94a3b8; }
 .empty-state p { margin: 10px 0 4px; color: #475467; font-size: 14px; }
 .empty-tips { margin: 18px auto 0; max-width: 300px; text-align: left; font-size: 12px; line-height: 1.9; color: #94a3b8; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 10px; padding: 12px 16px; }

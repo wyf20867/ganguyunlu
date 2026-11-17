@@ -249,7 +249,7 @@ function del(row) {
   height: 30px;
   border-radius: 8px;
   background: #e9f1f8;
-  color: #285c88;
+  color: #27587f;
   font-weight: 700;
   display: inline-flex;
   align-items: center;

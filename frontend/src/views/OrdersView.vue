@@ -56,21 +56,25 @@
         <el-table-column prop="order_no" label="工单号" width="148">
           <template #default="{ row }"><span class="mono">{{ row.order_no }}</span></template>
         </el-table-column>
-        <el-table-column prop="record_id" label="来源记录" width="150" show-overflow-tooltip>
+        <el-table-column prop="record_id" label="来源记录" width="140" show-overflow-tooltip>
           <template #default="{ row }"><span class="mono">{{ row.record_id }}</span></template>
         </el-table-column>
-        <el-table-column prop="element_id" label="路段单元" min-width="210" show-overflow-tooltip />
+        <el-table-column prop="element_id" label="路段单元" min-width="190" show-overflow-tooltip />
         <el-table-column prop="distress_type" label="病害" width="88" />
         <el-table-column label="严重度" width="76">
           <template #default="{ row }"><StatusTag :value="row.severity" kind="severity" /></template>
         </el-table-column>
-        <el-table-column prop="assignee" label="责任单位" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="assignee" label="责任单位" min-width="148" show-overflow-tooltip />
         <el-table-column label="状态" width="86">
           <template #default="{ row }"><StatusTag :value="row.status" kind="order" /></template>
         </el-table-column>
-        <el-table-column prop="dispatched_at" label="派发时间" width="146" />
-        <el-table-column prop="finished_at" label="完工时间" width="146" />
-        <el-table-column prop="receipt_no" label="回执号" width="130" show-overflow-tooltip>
+        <el-table-column prop="dispatched_at" label="派发时间" width="164" show-overflow-tooltip>
+          <template #default="{ row }"><span class="time-cell">{{ formatTime(row.dispatched_at) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="finished_at" label="完工时间" width="164" show-overflow-tooltip>
+          <template #default="{ row }"><span class="time-cell">{{ formatTime(row.finished_at) }}</span></template>
+        </el-table-column>
+        <el-table-column prop="receipt_no" label="回执号" width="120" show-overflow-tooltip>
           <template #default="{ row }">
             <span v-if="row.receipt_no" class="receipt mono">{{ row.receipt_no }}</span>
             <el-tag v-else type="warning" size="small" effect="plain">未回执</el-tag>
@@ -196,8 +200,14 @@ const createDialog = ref(false)
 const createForm = reactive({ plan_id: null, assignee: '甘谷县公路养护工程队' })
 const approvedPlans = ref([])
 
-async function reload() {
-  page.value = 1
+// ISO 时间统一显示为「YYYY-MM-DD HH:mm:ss」，避免单元格内被截断
+function formatTime(value) {
+  if (!value) return '—'
+  const text = String(value).replace('T', ' ')
+  return text.length > 19 ? text.slice(0, 19) : text
+}
+
+async function reload() {  page.value = 1
   await load()
 }
 
@@ -292,18 +302,27 @@ onMounted(async () => {
 
 <style scoped>
 .pager { display: flex; justify-content: flex-end; padding-top: 12px; }
-.receipt { color: #16a34a; }
-.finish-target { background: #f8fafc; border: 1px solid #e8eef4; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 12px; }
+.time-cell {
+  display: block;
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.receipt { color: #12805a; }
+.finish-target { background: #f8fafc; border: 1px solid #e8edf3; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 12px; }
 .finish-target .muted { margin-top: 4px; }
 .rule-tip { background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 9px 12px; color: #92400e; font-size: 12px; line-height: 1.7; }
 .finish-error { margin-top: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 8px; padding: 9px 12px; font-size: 12px; }
 .option-row { display: flex; justify-content: space-between; gap: 16px; }
 .option-row .muted { font-size: 11px; }
-.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #f8fafc; border: 1px solid #e8eef4; border-radius: 10px; padding: 14px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #f8fafc; border: 1px solid #e8edf3; border-radius: 10px; padding: 14px; }
 .detail-grid label { display: block; color: #94a3b8; font-size: 11px; margin-bottom: 4px; }
 .detail-grid b { color: #0f2744; font-size: 13px; }
-.drawer-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 18px 0 10px; border-left: 3px solid #1677ff; padding-left: 8px; }
-.plan-box { border: 1px solid #e8eef4; border-radius: 10px; padding: 12px 14px; }
+.drawer-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 18px 0 10px; border-left: 3px solid #2f6b9d; padding-left: 8px; }
+.plan-box { border: 1px solid #e8edf3; border-radius: 10px; padding: 12px 14px; }
 .plan-box > div { display: flex; align-items: center; gap: 10px; }
 .plan-box p { margin: 8px 0 0; font-size: 13px; line-height: 1.7; color: #334155; }
 </style>

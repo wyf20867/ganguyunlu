@@ -505,9 +505,20 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.ma-page { padding: 16px; }
-.page-title { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 500; margin-bottom: 12px; }
-.page-title .el-icon { color: #185fa5; }
+.ma-page { padding: 0; }
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 13px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  margin-bottom: 14px;
+  color: var(--text);
+}
+/* 标题层级与全站统一：左侧品牌竖条已足够，去掉重复图标 */
+.page-title > .el-icon { display: none; }
 .ma-hint { margin-bottom: 14px; line-height: 1.7; }
 .reasoning-switch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 12px; color: #606266; }
 .draft-warn { margin-bottom: 10px; }
@@ -520,16 +531,25 @@ onBeforeUnmount(() => {
 .muted { color: #909399; font-size: 12px; }
 .stage-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .stage-item { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #909399; }
-.stage-item.active { color: #185fa5; }
+.stage-item.active { color: #27587f; }
 .stage-item.current { font-weight: 500; }
 .stage-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #e9ebee; color: #909399; font-size: 12px; }
-.stage-item.active .stage-dot { background: #185fa5; color: #fff; }
+.stage-item.active .stage-dot { background: #27587f; color: #fff; }
 .stage-arrow { margin: 0 6px; color: #c0c4cc; }
 .stage-hint { margin: 10px 0 4px; font-size: 12px; color: #606266; }
 .plan-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 .agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-.agent-card { background: #fff; border: 1px solid #e4e7ed; border-left: 3px solid #c0c4cc; border-radius: 8px; padding: 12px; min-height: 132px; }
-.agent-card.state-running { border-left-color: #185fa5; background: #f5f9ff; }
+.agent-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-left: 3px solid #c3ccd8;
+  border-radius: 10px;
+  padding: 12px 14px;
+  min-height: 132px;
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.agent-card:hover { box-shadow: var(--shadow-xs); }
+.agent-card.state-running { border-left-color: #27587f; background: #f5fafd; }
 .agent-card.state-success { border-left-color: #1d9e75; }
 .agent-card.state-failed { border-left-color: #e24b4a; }
 .agent-card.not-assigned { opacity: .55; }
@@ -539,15 +559,15 @@ onBeforeUnmount(() => {
 .agent-task { font-size: 12px; margin-top: 8px; line-height: 1.5; }
 .agent-dep { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #993c1d; margin-top: 6px; }
 .agent-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.tool-chip { font-size: 11px; background: #eef4fb; color: #185fa5; border-radius: 4px; padding: 2px 6px; }
+.tool-chip { font-size: 11px; background: #eef5fa; color: #27587f; border-radius: 4px; padding: 2px 6px; }
 .agent-calls { margin-top: 8px; font-size: 12px; }
 .call-row { line-height: 1.6; word-break: break-all; }
 .call-row .ok { color: #1d9e75; }
 .call-row .fail { color: #e24b4a; }
 .agent-live { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #f7f8fa; border-left: 2px solid #c0c4cc; font-size: 11px; line-height: 1.6; color: #606266; word-break: break-all; }
-.agent-live.is-live { border-left-color: #185fa5; background: #eef4fb; }
-.live-label { color: #185fa5; font-weight: 600; margin-right: 6px; }
-.live-cursor { color: #185fa5; animation: ma-blink 1s steps(1) infinite; }
+.agent-live.is-live { border-left-color: #27587f; background: #eef5fa; }
+.live-label { color: #27587f; font-weight: 600; margin-right: 6px; }
+.live-cursor { color: #27587f; animation: ma-blink 1s steps(1) infinite; }
 @keyframes ma-blink { 50% { opacity: 0; } }
 .agent-summary { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e4e7ed; font-size: 12px; line-height: 1.6; color: #303133; }
 .agent-cost { font-size: 11px; color: #909399; margin-top: 6px; }
@@ -558,7 +578,7 @@ onBeforeUnmount(() => {
 .board-text { font-size: 12px; line-height: 1.7; margin-top: 6px; white-space: pre-wrap; }
 .board-note { font-size: 12px; color: #606266; line-height: 1.7; margin-top: 10px; background: #f7f8fa; border-radius: 6px; padding: 10px; }
 .answer-text { font-size: 13px; line-height: 1.9; white-space: pre-wrap; }
-.cites { margin-top: 12px; font-size: 12px; color: #185fa5; }
+.cites { margin-top: 12px; font-size: 12px; color: #27587f; }
 .done-tags { display: flex; gap: 6px; margin-top: 12px; }
 .notice { margin-bottom: 8px; }
 .howto { padding-left: 18px; margin: 0; font-size: 12px; line-height: 1.9; color: #606266; }

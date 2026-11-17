@@ -1204,6 +1204,11 @@ onBeforeUnmount(stopPolling)
 /* 左列卡片撑满，与右侧召回结果等高 */
 .col-left { display: flex; }
 .param-card { flex: 1; }
+/* 内容纵向撑开，提交按钮贴底，避免卡片下半部出现整块空白 */
+.param-card :deep(.el-card__body) { display: flex; flex-direction: column; }
+.param-card :deep(.el-card__body) > div { display: flex; flex-direction: column; flex: 1; }
+.param-card :deep(.el-form) { display: flex; flex-direction: column; flex: 1; }
+.param-card :deep(.el-form > .el-button) { margin-top: auto; align-self: flex-start; }
 /* 折叠时收掉卡体内边距，避免出现一块“空白” */
 .param-card.is-collapsed :deep(.el-card__body) { padding: 0; height: 0; overflow: hidden; }
 @media (max-width: 960px) { .search-layout { grid-template-columns: 1fr; } }
@@ -1232,7 +1237,7 @@ onBeforeUnmount(stopPolling)
 /* 评估进度条 */
 .eval-progress {
   border: 1px solid #dbeafe;
-  background: #f5f9ff;
+  background: #f5fafd;
   border-radius: 10px;
   padding: 10px 14px 12px;
   margin-bottom: 12px;
@@ -1271,15 +1276,15 @@ onBeforeUnmount(stopPolling)
 
 /* 运行记录：工具条与对比视图 */
 .runs-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 12.5px; }
-.rate-good { color: #16a34a; font-weight: 600; }
-.rate-warn { color: #d97706; font-weight: 600; }
+.rate-good { color: #12805a; font-weight: 600; }
+.rate-warn { color: #b3701a; font-weight: 600; }
 .compare-title { font-size: 14px; font-weight: 600; color: var(--zk-text); margin: 18px 0 10px; }
 .compare-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
 .compare-card { border: 1px solid var(--zk-border); border-radius: 10px; padding: 10px 14px; background: #fafbfc; }
 .compare-card-head { font-size: 13px; font-weight: 600; color: var(--zk-text); margin-bottom: 6px; }
 .compare-card-line { font-size: 12.5px; color: #334155; line-height: 1.8; }
 .diff-same { color: #6b7280; }
-.diff-diff { color: #d97706; font-weight: 600; }
+.diff-diff { color: #b3701a; font-weight: 600; }
 .compare-table { margin-bottom: 4px; }
 .compare-flips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; font-size: 12.5px; }
 .flip-tag { font-size: 12px; }
@@ -1320,7 +1325,7 @@ onBeforeUnmount(stopPolling)
 }
 .rule-chip.ok { color: #00b42a; background: #e8ffea; border-color: #b7eb8f; }
 .rule-chip.bad { color: #f53f3f; background: #ffece8; border-color: #ffccc7; }
-.rule-chip.na { color: #86909c; background: #f2f3f5; border-color: #e5e6eb; }
+.rule-chip.na { color: #86909c; background: #f4f6fa; border-color: #e5e6eb; }
 
 /* A/B 对比：11 条规则矩阵 */
 .compare-rules { margin-bottom: 12px; }

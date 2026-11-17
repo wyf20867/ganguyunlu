@@ -38,7 +38,9 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="created_at" label="创建时间" width="170" />
+          <el-table-column prop="created_at" label="创建时间" width="164">
+            <template #default="{ row }"><span class="time-cell">{{ formatTime(row.created_at) }}</span></template>
+          </el-table-column>
           <el-table-column label="操作" width="130" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -146,6 +148,13 @@ const roles = [
 ]
 const roleMap = Object.fromEntries(roles.map((r) => [r.value, r]))
 const roleLabel = (r) => roleMap[r]?.label || r
+
+// ISO 时间统一显示为「YYYY-MM-DD HH:mm:ss」，避免表格列内折行
+function formatTime(value) {
+  if (!value) return '—'
+  const text = String(value).replace('T', ' ')
+  return text.length > 19 ? text.slice(0, 19) : text
+}
 const roleColor = (r) => ({ admin: 'danger', technician: 'primary', approver: 'warning', viewer: 'info' }[r] || 'info')
 
 const users = ref([])
@@ -274,4 +283,10 @@ onMounted(loadAll)
 <style scoped>
 .sys-tabs { border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
 .pager { display: flex; justify-content: flex-end; padding-top: 12px; }
+.time-cell {
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 </style>

@@ -69,7 +69,7 @@
     </div>
 
     <div class="grid grid-2" style="margin-top: 16px">
-      <div class="card card-pad">
+      <div class="card card-pad route-card">
         <div class="section-title">路线风险概览 <small>PCI 等级分布</small></div>
         <div v-for="route in data.route_risk" :key="route.route_code" class="route-row">
           <div class="route-main">
@@ -92,13 +92,13 @@
       </div>
       <div class="card card-pad">
         <div class="section-title">低 PCI 路段 <small>PCI &lt; 70，优先安排养护</small></div>
-        <el-table :data="data.low_pci_elements || []" size="small" height="270" @row-click="openElement">
+        <el-table :data="data.low_pci_elements || []" size="small" max-height="252" @row-click="openElement">
           <el-table-column prop="element_id" label="模型节点" min-width="200" show-overflow-tooltip />
           <el-table-column prop="route_code" label="路线" width="80" />
           <el-table-column prop="stk_range" label="桩号区间" width="140" />
-          <el-table-column label="PCI" width="90">
+          <el-table-column label="PCI" width="90" align="right">
             <template #default="{ row }">
-              <b :style="{ color: pciColor(row.pci) }">{{ row.pci }}</b>
+              <b class="pci-value" :style="{ color: pciColor(row.pci) }">{{ row.pci }}</b>
             </template>
           </el-table-column>
         </el-table>
@@ -146,44 +146,65 @@ const data = reactive({})
 const counts = computed(() => data.counts || {})
 const loop = computed(() => data.loop || {})
 const knowledge = computed(() => data.knowledge || {})
-const levelColor = { 优: '#16a34a', 良: '#65a30d', 中: '#d97706', 次: '#ea580c', 差: '#dc2626' }
+const levelColor = { 优: '#12805a', 良: '#7d9438', 中: '#b3701a', 次: '#c05f2b', 差: '#c0392b' }
 
 const monthlyOption = computed(() => ({
-  grid: { left: 42, right: 16, top: 18, bottom: 28 },
-  tooltip: { trigger: 'axis' },
+  grid: { left: 44, right: 18, top: 22, bottom: 26 },
+  tooltip: { trigger: 'axis', borderColor: '#e8edf3', textStyle: { color: '#1b2634', fontSize: 12 } },
   xAxis: {
     type: 'category',
     data: (data.monthly_records || []).map((item) => item.month.slice(2)),
-    axisLine: { lineStyle: { color: '#dbe4ef' } },
-    axisLabel: { color: '#6b7a90' }
+    axisLine: { lineStyle: { color: '#e3e9f0' } },
+    axisTick: { show: false },
+    axisLabel: { color: '#8593a5', fontSize: 11 }
   },
-  yAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#6b7a90' } },
+  yAxis: {
+    type: 'value',
+    splitLine: { lineStyle: { color: '#eff3f8' } },
+    axisLabel: { color: '#8593a5', fontSize: 11 }
+  },
   series: [{
     type: 'bar',
     barWidth: '46%',
     data: (data.monthly_records || []).map((item) => item.records),
-    itemStyle: { borderRadius: [5, 5, 0, 0], color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#3b9dff' }, { offset: 1, color: '#1677ff' }] } }
+    itemStyle: {
+      borderRadius: [4, 4, 0, 0],
+      color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: '#74a3c6' }, { offset: 1, color: '#2f6b9d' }] }
+    },
+    emphasis: { itemStyle: { color: '#27587f' } }
   }]
 }))
 
 const riskOption = computed(() => ({
-  grid: { left: 52, right: 20, top: 34, bottom: 30 },
-  legend: { top: 0, textStyle: { color: '#6b7a90' } },
-  tooltip: { trigger: 'axis' },
-  xAxis: { type: 'category', data: (data.route_risk || []).map((item) => item.route_code), axisLabel: { color: '#6b7a90' } },
-  yAxis: { type: 'value', min: 50, max: 100, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#6b7a90' } },
+  grid: { left: 48, right: 20, top: 36, bottom: 28 },
+  legend: { top: 0, right: 0, itemWidth: 9, itemHeight: 9, itemGap: 14, textStyle: { color: '#6b7c92', fontSize: 11 } },
+  tooltip: { trigger: 'axis', borderColor: '#e8edf3', textStyle: { color: '#1b2634', fontSize: 12 } },
+  xAxis: {
+    type: 'category',
+    data: (data.route_risk || []).map((item) => item.route_code),
+    axisLine: { lineStyle: { color: '#e3e9f0' } },
+    axisTick: { show: false },
+    axisLabel: { color: '#8593a5', fontSize: 11 }
+  },
+  yAxis: {
+    type: 'value',
+    min: 50,
+    max: 100,
+    splitLine: { lineStyle: { color: '#eff3f8' } },
+    axisLabel: { color: '#8593a5', fontSize: 11 }
+  },
   series: [
-    { name: 'PCI 均值', type: 'bar', barWidth: '28%', data: (data.route_risk || []).map((item) => item.pci_avg), itemStyle: { color: '#1677ff', borderRadius: [4, 4, 0, 0] } },
-    { name: 'PCI 最低值', type: 'bar', barWidth: '28%', data: (data.route_risk || []).map((item) => item.pci_min), itemStyle: { color: '#f97316', borderRadius: [4, 4, 0, 0] } }
+    { name: 'PCI 均值', type: 'bar', barWidth: '26%', data: (data.route_risk || []).map((item) => item.pci_avg), itemStyle: { color: '#2f6b9d', borderRadius: [4, 4, 0, 0] } },
+    { name: 'PCI 最低值', type: 'bar', barWidth: '26%', data: (data.route_risk || []).map((item) => item.pci_min), itemStyle: { color: '#d08653', borderRadius: [4, 4, 0, 0] } }
   ]
 }))
 
 function pciColor(value) {
-  if (value >= 90) return '#16a34a'
-  if (value >= 80) return '#65a30d'
-  if (value >= 70) return '#d97706'
-  if (value >= 60) return '#ea580c'
-  return '#dc2626'
+  if (value >= 90) return '#12805a'
+  if (value >= 80) return '#7d9438'
+  if (value >= 70) return '#b3701a'
+  if (value >= 60) return '#c05f2b'
+  return '#c0392b'
 }
 
 async function load() {
@@ -207,32 +228,64 @@ onMounted(load)
 </script>
 
 <style scoped>
-.hero { margin-top: 2px; }
-.hero-top { display: flex; justify-content: space-between; align-items: flex-start; position: relative; z-index: 2; gap: 20px; }
+.hero { margin-top: 0; }
+.hero-top { display: flex; justify-content: space-between; align-items: flex-start; position: relative; z-index: 2; gap: 20px; flex-wrap: wrap; }
 .hero-badges { display: flex; gap: 8px; flex-wrap: wrap; }
-.hero-badges span { border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: #cfe6f7; }
-.hero-metrics { display: flex; gap: 48px; margin-top: 18px; position: relative; z-index: 2; flex-wrap: wrap; }
-.hero-metrics div { min-width: 120px; }
-.hero-metrics b { font-size: 28px; display: block; letter-spacing: 0.3px; }
-.hero-metrics em { font-style: normal; font-size: 14px; color: #9fc3de; margin-left: 2px; }
-.hero-metrics span { font-size: 12px; color: #9fc3de; }
-.route-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px dashed #eef2f7; }
+.hero-badges span {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(6px);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  color: #d3e7f6;
+  letter-spacing: 0.2px;
+}
+.hero-metrics div { min-width: 118px; }
+.hero-metrics em { font-style: normal; font-size: 13px; color: #9dbdd6; margin-left: 3px; }
+.hero-metrics span { display: block; margin-top: 1px; }
+
+.route-card { display: flex; flex-direction: column; }
+.route-card .section-title { flex: none; }
+.route-row {
+  display: flex;
+  flex: 1;
+  min-height: 58px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 2px;
+  border-bottom: 1px solid #f1f5f9;
+}
 .route-row:last-child { border-bottom: none; }
 .route-main { width: 42%; min-width: 200px; }
-.route-name strong { color: #0f2744; margin-right: 8px; }
-.route-name span { color: #475467; font-size: 13px; }
-.route-meta { display: flex; gap: 12px; color: #8a99ad; font-size: 12px; margin-top: 5px; }
-.route-meta b { color: #1677ff; }
-.dist { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #667085; }
-.dist-item { display: inline-flex; align-items: center; gap: 4px; }
-.dist-item i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.feed { display: flex; align-items: center; gap: 12px; padding: 11px 4px; border-bottom: 1px dashed #eef2f7; cursor: pointer; border-radius: 8px; }
-.feed:hover { background: #f8fbff; }
+.route-name strong { color: var(--text); margin-right: 8px; font-size: 13.5px; letter-spacing: 0.2px; }
+.route-name span { color: var(--text-2); font-size: 12.5px; }
+.route-meta { display: flex; gap: 12px; color: var(--muted); font-size: 12px; margin-top: 5px; }
+.route-meta b { color: var(--brand-600); font-variant-numeric: tabular-nums; }
+.dist { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+.dist-item { display: inline-flex; align-items: center; gap: 5px; }
+.dist-item i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+.feed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 8px;
+  margin: 0 -8px;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background-color var(--dur) var(--ease);
+}
+.feed:hover { background: var(--brand-50); }
 .feed:last-child { border-bottom: none; }
-.feed-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: 0 0 8px; }
-.feed-dot.warn { background: #f59e0b; }
-.feed-dot.ok { background: #16a34a; }
+.feed-dot { width: 8px; height: 8px; border-radius: 50%; background: #b6c1cf; flex: 0 0 8px; }
+.feed-dot.warn { background: #d9a13c; box-shadow: 0 0 0 3px rgba(217, 161, 60, 0.14); }
+.feed-dot.ok { background: #12805a; box-shadow: 0 0 0 3px rgba(18, 128, 90, 0.12); }
 .feed-main { flex: 1; min-width: 0; }
-.feed-title { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.feed-sub { color: #8a99ad; font-size: 12px; margin-top: 3px; }
+.feed-title { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
+.feed-sub { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.feed > .el-icon { color: #b6c1cf; transition: transform var(--dur) var(--ease), color var(--dur) var(--ease); }
+.feed:hover > .el-icon { color: var(--brand-500); transform: translateX(2px); }
+.pci-value { font-variant-numeric: tabular-nums; font-size: 13px; }
 </style>

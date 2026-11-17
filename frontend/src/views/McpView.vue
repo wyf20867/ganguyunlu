@@ -554,11 +554,11 @@ onMounted(loadAll)
   background: #f6f8fc; border: 1px solid var(--zk-border);
   display: flex; flex-direction: column; gap: 2px;
 }
-.stat-box b { font-size: 22px; color: #285c88; }
+.stat-box b { font-size: 22px; color: #27587f; }
 .stat-box span { font-size: 11.5px; color: var(--zk-text-3); }
 .cap-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .endpoint { margin-left: auto; font-size: 11.5px; }
-code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: #f2f5f9; padding: 1px 5px; border-radius: 4px; color: #285c88; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; background: #f2f5f9; padding: 1px 5px; border-radius: 4px; color: #27587f; }
 .pane-intro { font-size: 12.5px; line-height: 1.8; color: var(--zk-text-2); margin-bottom: 14px; }
 .tool-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -569,8 +569,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; backgr
   margin-bottom: 10px; cursor: pointer; background: #fff; transition: border-color .15s;
 }
 .tool-item:hover, .res-item:hover { border-color: #85b7eb; }
-.tool-item.active, .res-item.active { border-color: #4f7cff; background: #f8faff; }
-.tool-name { font-size: 13px; font-weight: 600; color: #285c88; }
+.tool-item.active, .res-item.active { border-color: #2f6b9d; background: #f7fbfe; }
+.tool-name { font-size: 13px; font-weight: 600; color: #27587f; }
 .tool-name-en { font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; margin-top: -2px; color: #9aa6b2; }
 .tool-desc { font-size: 11.5px; color: var(--zk-text-2); line-height: 1.6; margin: 4px 0 6px; }
 .tool-roles { font-size: 11px; line-height: 1.5; margin-bottom: 6px; }
@@ -579,12 +579,12 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; backgr
 .param-legend { border: 1px solid var(--zk-border); border-radius: 8px; padding: 8px 10px; background: #fafbfd; margin-bottom: 4px; }
 .param-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; border-bottom: 1px dashed #eef1f5; font-size: 11.5px; line-height: 1.5; }
 .param-row:last-child { border-bottom: 0; }
-.param-key { background: #eef4ff; color: #285c88; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+.param-key { background: #eef5fa; color: #27587f; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
 .param-desc { color: var(--zk-text-2); }
 .param-enum { color: var(--zk-text-3); font-size: 10.5px; width: 100%; padding-left: 2px; }
 .conf-tip { font-size: 11.5px; color: var(--zk-text-3); margin: 6px 0 10px; }
 .transport-select { width: 100%; margin-bottom: 4px; }
-.result-box { margin-top: 14px; border: 1px solid #d9e6ff; background: #f8faff; border-radius: 8px; padding: 12px; }
+.result-box { margin-top: 14px; border: 1px solid #d9e6ff; background: #f7fbfe; border-radius: 8px; padding: 12px; }
 .result-box.is-error { border-color: #f0c2c2; background: #fff8f8; }
 .result-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .pre-box {
@@ -596,8 +596,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; backgr
 .pre-box.tall { max-height: 420px; }
 .frame-row { display: flex; gap: 8px; align-items: center; font-size: 11.5px; padding: 3px 0; }
 .frame-dir { font-size: 10px; padding: 1px 6px; border-radius: 8px; flex: none; }
-.dir-request { background: #eef4ff; color: #4f7cff; }
-.dir-response { background: #e8f8ef; color: #16a34a; }
+.dir-request { background: #eef5fa; color: #2f6b9d; }
+.dir-response { background: #e8f8ef; color: #12805a; }
 .dir-notification, .dir-notice { background: #faeeda; color: #854f0b; }
 /* append 插槽默认给按钮套灰底，这里显式覆盖为高对比主色，让「开始」足够醒目 */
 :deep(.el-input-group__append) { padding: 0; }
@@ -607,7 +607,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; backgr
   margin: 0;
   border: 0;
   border-radius: 0 4px 4px 0;
-  background: linear-gradient(135deg, #2f6fd0, #4f7cff) !important;
+  background: linear-gradient(135deg, #2f6b9d, #2f6b9d) !important;
   color: #fff !important;
   font-weight: 600;
   letter-spacing: .5px;
@@ -624,9 +624,9 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; backgr
   padding: 10px 12px; max-height: 260px; overflow: auto; background: #fafbfd;
 }
 .agent-line { font-size: 12px; line-height: 1.9; }
-.agent-kind { display: inline-block; min-width: 84px; font-size: 10.5px; color: #4f7cff; }
+.agent-kind { display: inline-block; min-width: 84px; font-size: 10.5px; color: #2f6b9d; }
 .kind-error .agent-kind { color: #c0392b; }
-.kind-done .agent-kind { color: #16a34a; }
+.kind-done .agent-kind { color: #12805a; }
 .trace-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .trace-list { max-height: 460px; overflow: auto; }
 .trace-item { border-bottom: 1px dashed var(--zk-border); padding: 8px 4px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

@@ -321,8 +321,8 @@ async function save() {
   justify-content: center;
   flex: none;
 }
-.ico-blue { background: #eef4ff; color: #4f7cff; }
-.ico-green { background: #e8f8ef; color: #16a34a; }
+.ico-blue { background: #eef5fa; color: #2f6b9d; }
+.ico-green { background: #e8f8ef; color: #12805a; }
 .ico-orange { background: #fff4e6; color: #f59e0b; }
 .step-meta { flex: 1; min-width: 0; }
 .step-label { font-size: 10.5px; letter-spacing: 1px; color: var(--zk-text-3); }
@@ -345,7 +345,7 @@ async function save() {
 .conf-form { display: flex; flex-direction: column; }
 .conf-label { font-size: 13px; font-weight: 600; margin: 14px 0 8px; }
 .conf-label:first-child { margin-top: 0; }
-.conf-val { color: #285c88; float: right; }
+.conf-val { color: #27587f; float: right; }
 .conf-tip { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--zk-text-3); margin-top: 4px; }
 .muted { color: var(--zk-text-3); font-size: 12px; }
 
@@ -362,8 +362,8 @@ async function save() {
 }
 .arch-stat b { font-size: 22px; line-height: 1.15; }
 .arch-stat span { font-size: 11.5px; margin-top: 2px; }
-.stat-done { background: #e8f8ef; color: #16a34a; }
-.stat-part { background: #eef4ff; color: #4f7cff; }
+.stat-done { background: #e8f8ef; color: #12805a; }
+.stat-part { background: #eef5fa; color: #2f6b9d; }
 .stat-none { background: #f4f4f5; color: #909399; }
 .arch-summary-text { flex: 1; min-width: 280px; font-size: 12.5px; line-height: 1.8; color: var(--zk-text-2); }
 .arch-summary-text strong { color: #303133; }
@@ -377,36 +377,36 @@ async function save() {
   padding: 14px; background: #fff; transition: box-shadow .18s, transform .18s;
 }
 .arch-item:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, .07); transform: translateY(-1px); }
-.arch-item.is-active { border-color: #4f7cff; box-shadow: 0 0 0 2px rgba(79, 124, 255, .12); }
-.arch-item.state-done { border-left-color: #16a34a; }
-.arch-item.state-part { border-left-color: #4f7cff; }
+.arch-item.is-active { border-color: #2f6b9d; box-shadow: 0 0 0 2px rgba(47, 107, 157, .12); }
+.arch-item.state-done { border-left-color: #12805a; }
+.arch-item.state-part { border-left-color: #2f6b9d; }
 .arch-item.state-none { border-left-color: #c4c9d4; }
 .arch-item-top { display: flex; align-items: center; justify-content: space-between; }
 .arch-no { font-size: 12px; color: var(--zk-text-3); letter-spacing: 1px; }
 .arch-state { font-size: 11px; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
-.tag-done { background: #e8f8ef; color: #16a34a; }
-.tag-part { background: #eef4ff; color: #4f7cff; }
+.tag-done { background: #e8f8ef; color: #12805a; }
+.tag-part { background: #eef5fa; color: #2f6b9d; }
 .tag-none { background: #f4f4f5; color: #909399; }
 .arch-name { font-size: 15px; font-weight: 600; margin-top: 10px; }
 .arch-en { font-size: 11.5px; color: var(--zk-text-3); margin-top: 2px; }
 .arch-flow {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11.5px; line-height: 1.6; background: #f7f8fa; color: #285c88;
+  font-size: 11.5px; line-height: 1.6; background: #f7f8fa; color: #27587f;
   border-radius: 6px; padding: 8px 10px; margin: 10px 0; word-break: break-all;
 }
 .arch-desc { font-size: 12px; color: var(--zk-text-2); line-height: 1.7; flex: 1; }
 .arch-use { font-size: 11.5px; color: var(--zk-text-3); margin-top: 8px; line-height: 1.6; }
 .arch-detail {
   margin-top: 16px; padding: 14px 16px;
-  border: 1px solid #d9e6ff; background: #f8faff; border-radius: 10px;
+  border: 1px solid #d9e6ff; background: #f7fbfe; border-radius: 10px;
 }
 .arch-detail-title { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
-.arch-detail-no { font-size: 11px; color: #4f7cff; background: #eef4ff; padding: 1px 7px; border-radius: 8px; }
+.arch-detail-no { font-size: 11px; color: #2f6b9d; background: #eef5fa; padding: 1px 7px; border-radius: 8px; }
 .arch-detail-row { display: flex; gap: 10px; font-size: 12.5px; line-height: 1.85; margin-top: 4px; }
 .arch-detail-label { flex: none; width: 64px; color: var(--zk-text-3); }
 .arch-detail-row code {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11.5px; background: #eef4ff; color: #285c88;
+  font-size: 11.5px; background: #eef5fa; color: #27587f;
   padding: 1px 6px; border-radius: 4px; word-break: break-all;
 }
 .arch-note {

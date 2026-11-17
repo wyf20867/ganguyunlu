@@ -99,8 +99,13 @@
             <b :style="{ color: levelColor[row.pci_level] }">{{ row.pci }}</b>
           </template>
         </el-table-column>
-        <el-table-column label="等级" width="64">
-          <template #default="{ row }"><el-tag size="small" :color="levelColor[row.pci_level]" effect="dark">{{ row.pci_level }}</el-tag></template>
+        <el-table-column label="等级" width="74" align="center">
+          <template #default="{ row }">
+            <span
+              class="level-pill"
+              :style="{ color: levelColor[row.pci_level], background: `${levelColor[row.pci_level]}14` }"
+            >{{ row.pci_level }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="操作" min-width="84">
           <template #default="{ row }">
@@ -191,7 +196,7 @@ const keyword = ref('')
 const drawer = ref(false)
 const selected = ref(null)
 const history = reactive({ items: [], work_orders: [], plans: [] })
-const levelColor = { 优: '#16a34a', 良: '#65a30d', 中: '#d97706', 次: '#ea580c', 差: '#dc2626' }
+const levelColor = { 优: '#12805a', 良: '#7d9438', 中: '#b3701a', 次: '#c05f2b', 差: '#c0392b' }
 
 const scopeLabel = computed(() => {
   const overview = (data.route_overviews || []).find((item) => item.route_code === routeCode.value)
@@ -221,27 +226,27 @@ const geoText = computed(() => {
 const trendOption = computed(() => ({
   grid: { left: 46, right: 22, top: 24, bottom: 30 },
   tooltip: { trigger: 'axis' },
-  xAxis: { type: 'category', data: (data.pci_trend || []).map((item) => item.date.slice(5)), axisLabel: { color: '#6b7a90' } },
-  yAxis: { type: 'value', min: 60, max: 100, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#6b7a90' } },
+  xAxis: { type: 'category', data: (data.pci_trend || []).map((item) => item.date.slice(5)), axisLabel: { color: '#7b8a9e' } },
+  yAxis: { type: 'value', min: 60, max: 100, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#7b8a9e' } },
   series: [{
     type: 'line', smooth: true, symbolSize: 7,
     data: (data.pci_trend || []).map((item) => item.pci),
-    lineStyle: { width: 3, color: '#1677ff' },
-    itemStyle: { color: '#1677ff' },
-    areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(22,119,255,0.22)' }, { offset: 1, color: 'rgba(22,119,255,0.02)' }] } }
+    lineStyle: { width: 3, color: '#2f6b9d' },
+    itemStyle: { color: '#2f6b9d' },
+    areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(47,107,157,0.22)' }, { offset: 1, color: 'rgba(47,107,157,0.02)' }] } }
   }]
 }))
 
 const topOption = computed(() => ({
   grid: { left: 78, right: 30, top: 18, bottom: 24 },
   tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-  xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#6b7a90' } },
+  xAxis: { type: 'value', splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#7b8a9e' } },
   yAxis: { type: 'category', data: [...topDistress.value].reverse().map((item) => item.type), axisLabel: { color: '#475467' } },
   series: [{
     type: 'bar', barWidth: '44%',
     data: [...topDistress.value].reverse().map((item) => item.count),
     label: { show: true, position: 'right', color: '#667085' },
-    itemStyle: { borderRadius: [0, 5, 5, 0], color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{ offset: 0, color: '#f59e0b' }, { offset: 1, color: '#f97316' }] } }
+    itemStyle: { borderRadius: [0, 5, 5, 0], color: { type: 'linear', x: 0, y: 0, x2: 1, y2: 0, colorStops: [{ offset: 0, color: '#d9a35f' }, { offset: 1, color: '#b3701a' }] } }
   }]
 }))
 
@@ -282,26 +287,51 @@ onMounted(async () => {
 
 <style scoped>
 .kpi .value.small { font-size: 24px; }
-.kpi .value.up { color: #16a34a; }
-.kpi .value.down { color: #dc2626; }
+.kpi .value.up { color: #12805a; }
+.kpi .value.down { color: #c0392b; }
 .legend { display: flex; gap: 12px; font-size: 12px; color: #667085; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+.level-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
 .unit-strip { display: flex; gap: 2px; height: 32px; border-radius: 8px; overflow: hidden; background: #f1f5f9; padding: 3px; }
 .unit { flex: 1; min-width: 2px; border-radius: 2px; cursor: pointer; transition: transform 0.12s, filter 0.12s; }
 .unit:hover { transform: scaleY(1.35); filter: brightness(0.88); }
 .tip-title { font-weight: 600; margin-bottom: 3px; }
 .strip-foot { display: flex; justify-content: space-between; color: #94a3b8; font-size: 11px; margin-top: 8px; }
-.drawer-head { background: #f8fafc; border: 1px solid #e8eef4; border-radius: 10px; padding: 14px; }
+.drawer-head { background: #f8fafc; border: 1px solid #e8edf3; border-radius: 10px; padding: 14px; }
 .drawer-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .drawer-metrics label { display: block; color: #94a3b8; font-size: 11px; margin-bottom: 4px; }
 .drawer-metrics b { font-size: 20px; display: block; color: #0f2744; }
 .drawer-metrics b.small { font-size: 12px; line-height: 1.6; }
 .drawer-metrics span { color: #8a99ad; font-size: 11px; }
-.drawer-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 20px 0 10px; border-left: 3px solid #1677ff; padding-left: 8px; }
+.drawer-section { font-size: 12px; font-weight: 600; color: #64748b; margin: 20px 0 10px; border-left: 3px solid #2f6b9d; padding-left: 8px; }
 .geo { background: #0f2744; color: #a7d3f5; border-radius: 8px; padding: 10px 12px; line-height: 1.8; word-break: break-all; }
 /* 底部单元表格：收紧卡片内边距、工具栏间距与行高 */
-.unit-card { margin-top: 12px; padding: 12px 14px; }
+.unit-card { margin-top: 12px; padding: 12px 14px; position: relative; }
+/* 单元表在固定高度内滚动：底部渐隐，避免最后一行被硬切 */
+.unit-card::after {
+  content: "";
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  height: 18px;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.9));
+  pointer-events: none;
+  z-index: 4;
+}
 .unit-card .toolbar { margin-bottom: 8px; gap: 8px; }
 .unit-card :deep(.el-table__header th.el-table__cell),
 .unit-card :deep(.el-table__body td.el-table__cell) { padding: 2px 0; }

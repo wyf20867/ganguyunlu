@@ -191,10 +191,10 @@ const generating = ref(false)
 const generateForm = reactive({ route_code: 'X101', plan_month: '2026-11' })
 
 function pciColor(value) {
-  if (value >= 90) return '#16a34a'
-  if (value >= 80) return '#65a30d'
-  if (value >= 70) return '#d97706'
-  return '#dc2626'
+  if (value >= 90) return '#12805a'
+  if (value >= 80) return '#7d9438'
+  if (value >= 70) return '#b3701a'
+  return '#c0392b'
 }
 
 async function reload() {
@@ -295,14 +295,14 @@ onMounted(async () => {
 .table-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 .scroll-hint { margin-left: auto; font-size: 12px; white-space: nowrap; }
 .pager { display: flex; justify-content: flex-end; padding-top: 12px; }
-.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #f8fafc; border: 1px solid #e8eef4; border-radius: 10px; padding: 14px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; background: #f8fafc; border: 1px solid #e8edf3; border-radius: 10px; padding: 14px; }
 .detail-grid label { display: block; color: #94a3b8; font-size: 11px; margin-bottom: 4px; }
 .detail-grid b { color: #0f2744; font-size: 13px; }
 .detail-block { margin-top: 14px; }
 .detail-block label { color: #94a3b8; font-size: 11px; display: block; margin-bottom: 5px; }
 .detail-block p { margin: 4px 0; font-size: 13px; line-height: 1.8; color: #334155; }
 .danger-text { color: #b91c1c; }
-.review-target { background: #f8fafc; border: 1px solid #e8eef4; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; }
+.review-target { background: #f8fafc; border: 1px solid #e8edf3; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 12px; }
 .review-target .muted { margin-top: 4px; }
 .generate-tip { font-size: 12px; line-height: 1.8; background: #f8fafc; border-radius: 8px; padding: 10px 12px; }
 </style>
