@@ -53,8 +53,9 @@ ENV PYTHONPATH=/app/backend \
 
 COPY nginx.docker.conf /etc/nginx/conf.d/default.conf
 COPY start.sh /start.sh
-# 兜底：即使构建上下文里混入 CRLF 也先归一化为 LF，避免容器内 sh 解析失败
-RUN sed -i 's/\r$//' /start.sh nginx.docker.conf \
+# 兜底：即使构建上下文里混入 CRLF 也先归一化为 LF，避免容器内 sh / nginx 解析失败
+# 注意 nginx 配置已被 COPY 到 /etc/nginx/conf.d/default.conf，工作目录下无 nginx.docker.conf
+RUN sed -i 's/\r$//' /start.sh /etc/nginx/conf.d/default.conf \
  && chmod +x /start.sh
 
 EXPOSE 80
