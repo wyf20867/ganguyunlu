@@ -2,6 +2,17 @@
 
 ## [未发布]
 
+### 修复（2026-11-18）：云托管上传 1.67MB 文件报 413
+
+**根因：请求被 nginx 代理层拦截，未到达后端**
+- 容器镜像内 nginx 反代 `/api/` 时未设置 `client_max_body_size`，采用 nginx 默认值 **1m**。1.67MB 的 PDF 超限后由 nginx 直接返回 413，FastAPI 无日志、业务代码无感知。
+- 应用侧限制本就是 20MB（`RAG_MAX_FILE_MB`），本地 dev 直连 uvicorn（不经过 nginx）不受影响。以 1.67MB multipart 请求实测：到达 FastAPI 并返回业务 401，证明后端无 1MB 限制。
+
+**改动**
+- `nginx.docker.conf`：server 级增加 `client_max_body_size 25m`（20MB 业务上限 + multipart 边界开销）。
+- `frontend/src/api/http.js`：413 的裸英文 `Request failed with status code 413` 改为中文提示「文件超过服务器上传上限（单文件 20MB），请压缩后重试」。
+- 部署：基于新提交重新构建镜像后生效；若云托管未使用仓库 Dockerfile，需在对应网关/反代层同步放开请求体上限。
+
 ### 修复（2026-11-18）：权限菜单漂移与知识库展示口径
 
 **权限：无权限页面不再出现在菜单里**

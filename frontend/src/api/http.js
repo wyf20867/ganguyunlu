@@ -36,7 +36,11 @@ http.interceptors.response.use(
   },
   (error) => {
     const body = error.response?.data
-    const message = body?.message || error.message || '网络异常'
+    // 413 由反代层直接返回，body 通常没有业务 message，
+    // 原始文案是英文的 "Request failed with status code 413"，这里补成可读提示。
+    const message = error.response?.status === 413
+      ? '文件超过服务器上传上限（单文件 20MB），请压缩后重试'
+      : (body?.message || error.message || '网络异常')
     if (error.response?.status === 401) {
       localStorage.removeItem('gangu_token')
       localStorage.removeItem('gangu_user')
