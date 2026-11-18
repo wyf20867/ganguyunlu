@@ -14,9 +14,16 @@
     <el-card shadow="never" class="doc-card">
       <template #header>
         <div class="list-head">
-          <span class="list-title">已入库文档</span>
-          <el-tag size="small" effect="plain" type="info">{{ stats.files ?? files.length }} 份上传</el-tag>
-          <el-tag v-if="stats.clauses" size="small" effect="plain" type="info">{{ stats.clauses }} 部内置规程</el-tag>
+          <span class="list-title">知识库内容</span>
+          <div class="source-switch">
+            <button type="button" class="source-tab" :class="{ active: source === 'files' }" @click="source = 'files'">
+              已上传资料 <b>{{ stats.files ?? files.length }}</b>
+            </button>
+            <button type="button" class="source-tab" :class="{ active: source === 'builtin' }" @click="source = 'builtin'">
+              内置规范 <b>{{ stats.docs ?? builtinDocs.length }}</b>
+            </button>
+          </div>
+          <el-tag size="small" effect="plain" type="info">{{ stats.clauses ?? 0 }} 条内置条文</el-tag>
           <el-button size="small" text :icon="Refresh" :loading="loading" class="list-refresh" @click="loadAll">刷新</el-button>
         </div>
       </template>
@@ -29,7 +36,7 @@
         style="margin-bottom: 12px"
       />
 
-      <div class="table-wrap">
+      <div v-if="source === 'files'" class="table-wrap">
         <el-table :data="files" size="default" height="100%" empty-text="暂无已入库文档，点击右上角「导入文档」开始">
           <el-table-column label="文档" min-width="280">
             <template #default="{ row }">
@@ -66,7 +73,7 @@
           </el-table-column>
         </el-table>
       </div>
-      <div class="pager">
+      <div v-if="source === 'files'" class="pager">
         <el-pagination
           v-model:current-page="filePage"
           :page-size="filePageSize"
@@ -75,6 +82,57 @@
           small
           @current-change="loadFiles"
         />
+      </div>
+
+      <!-- 内置规范：按规范编号分组，展开可见其下全部条文（只读，不属于上传件） -->
+      <div v-else class="table-wrap">
+        <el-table ref="builtinTableRef" :data="builtinDocs" size="default" height="100%" row-key="doc_code"
+          empty-text="暂无内置规范条文">
+          <el-table-column type="expand" width="44">
+            <template #default="{ row }">
+              <div class="clause-list">
+                <div v-for="clause in row.clauses" :key="clause.id" class="clause-row">
+                  <span class="clause-no">{{ clause.clause_no }}</span>
+                  <span class="clause-title">{{ clause.title }}</span>
+                  <span class="clause-body">{{ clause.content }}</span>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="内置规范" min-width="280">
+            <template #default="{ row }">
+              <div class="doc-cell">
+                <span class="doc-ico"><el-icon><Reading /></el-icon></span>
+                <div class="doc-meta">
+                  <div class="doc-name" :title="row.name">{{ row.name }}</div>
+                  <div class="muted doc-type mono">{{ row.doc_code }}</div>
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="条文数" width="100" align="center">
+            <template #default="{ row }"><span class="count-cell">{{ row.clauses.length }}</span></template>
+          </el-table-column>
+          <el-table-column label="适用病害" min-width="180">
+            <template #default="{ row }">
+              <el-tag v-for="type in row.distressTypes" :key="type" size="small" effect="plain" class="type-tag">
+                {{ type }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="实施日期" width="130" align="center">
+            <template #default="{ row }"><span class="time-cell">{{ row.effectiveDate || '—' }}</span></template>
+          </el-table-column>
+          <el-table-column label="版本" width="80" align="center" prop="version" />
+          <el-table-column label="操作" width="110" align="right" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" size="small" @click="toggleBuiltin(row)">展开条文</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div v-if="source === 'builtin'" class="builtin-tip muted">
+        共 {{ builtinDocs.length }} 部内置规范 / {{ stats.clauses ?? 0 }} 条条文。内置条文随代码分发、由初始化脚本写入，不占用上传配额，仅管理员可导入新资料。
       </div>
     </el-card>
 
@@ -167,7 +225,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Document, Refresh, Upload, UploadFilled, Close } from '@element-plus/icons-vue'
+import { Document, Reading, Refresh, Upload, UploadFilled, Close } from '@element-plus/icons-vue'
 import { knowledgeApi } from '../api'
 import { useAuthStore } from '../stores/auth'
 
@@ -175,11 +233,53 @@ const auth = useAuthStore()
 const canWrite = computed(() => auth.role === 'admin')
 
 const loading = ref(false)
+// 上传资料与内置规范分属两张表：过去只渲染上传件，20 条内置条文统计在标签里却无处可看
+const source = ref('files')
 const files = ref([])
 const fileTotal = ref(0)
 const filePage = ref(1)
 const filePageSize = 20
 const stats = ref({})
+const builtinClauses = ref([])
+const builtinTableRef = ref(null)
+
+// 规范编号 → 中文名：仅用于展示，新增规范时回退显示编号
+const BUILTIN_NAMES = {
+  'JTG 5120-2021': '公路桥涵养护规范',
+  'JTG 5142-2019': '公路沥青路面养护技术规范',
+  'JTG 5150-2020': '公路路基养护技术规范',
+  'JTG 5210-2018': '公路技术状况评定标准'
+}
+
+// 内置条文按规范编号聚合成"部"，展开后仍是逐条原文
+const builtinDocs = computed(() => {
+  const grouped = new Map()
+  for (const clause of builtinClauses.value) {
+    let doc = grouped.get(clause.doc_code)
+    if (!doc) {
+      doc = {
+        doc_code: clause.doc_code,
+        name: BUILTIN_NAMES[clause.doc_code] || clause.doc_code,
+        clauses: [],
+        distressTypes: [],
+        effectiveDate: '',
+        version: ''
+      }
+      grouped.set(clause.doc_code, doc)
+    }
+    doc.clauses.push(clause)
+    for (const type of String(clause.distress_types || '').split(',').map((t) => t.trim()).filter(Boolean)) {
+      if (!doc.distressTypes.includes(type)) doc.distressTypes.push(type)
+    }
+    if (!doc.effectiveDate && clause.effective_date) doc.effectiveDate = clause.effective_date
+    if (!doc.version && clause.version) doc.version = clause.version
+  }
+  return [...grouped.values()].sort((a, b) => a.doc_code.localeCompare(b.doc_code))
+})
+
+function toggleBuiltin(row) {
+  builtinTableRef.value?.toggleRowExpansion(row)
+}
 const maxMb = ref(20)
 const supportedTypes = ref(['.txt', '.md', '.pdf', '.docx'])
 
@@ -220,10 +320,19 @@ async function loadStats() {
   }
 }
 
+async function loadBuiltin() {
+  try {
+    const data = await knowledgeApi.clauses()
+    builtinClauses.value = Array.isArray(data) ? data : []
+  } catch {
+    builtinClauses.value = []
+  }
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    await Promise.all([loadFiles(), loadStats()])
+    await Promise.all([loadFiles(), loadStats(), loadBuiltin()])
   } finally {
     loading.value = false
   }
@@ -471,4 +580,61 @@ onMounted(loadAll)
 .chunk { border: 1px solid var(--zk-border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
 .chunk-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 12px; }
 .chunk-content { font-size: 13px; line-height: 1.75; color: #334155; white-space: pre-wrap; }
+
+/* 资料来源切换：上传件与内置规范分表展示，避免"统计有 20、列表只有 1"的错觉 */
+.source-switch {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--zk-border);
+  border-radius: 9px;
+  background: #f7f9fc;
+}
+.source-tab {
+  border: 0;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color .18s, color .18s, box-shadow .18s;
+}
+.source-tab b {
+  margin-left: 3px;
+  font-weight: 600;
+  color: inherit;
+}
+.source-tab:hover { color: #27587f; }
+.source-tab.active {
+  background: #fff;
+  color: #27587f;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 40, 70, .1);
+}
+.count-cell { font-weight: 600; color: #27587f; font-variant-numeric: tabular-nums; }
+.type-tag { margin: 2px 4px 2px 0; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+/* 内置条文展开区 */
+.clause-list {
+  padding: 4px 40px 12px;
+  background: #fafcff;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.clause-row {
+  display: grid;
+  grid-template-columns: 62px minmax(140px, 210px) 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 9px 0;
+  border-bottom: 1px solid #eef2f7;
+  font-size: 12.5px;
+}
+.clause-row:last-child { border-bottom: 0; }
+.clause-no { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #27587f; }
+.clause-title { font-weight: 600; color: #334155; }
+.clause-body { color: #526175; line-height: 1.7; }
+.builtin-tip { flex: none; font-size: 11.5px; padding-top: 10px; }
 </style>

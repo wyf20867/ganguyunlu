@@ -1,7 +1,7 @@
 # 甘谷云路 · Git 提交日志（完整版）
 
 > 仓库：`https://gitee.com/W_____W/ganguyunlu.git`（分支 `main`）
-> 本文档由 `git log --date=iso` 逐次导出，记录 **31 次提交**（导出时刻状态）。
+> 本文档由 `git log --date=iso` 逐次导出，记录 **34 次提交**（导出时刻状态）。
 > 简表见同目录 `git-log-简表.md`。
 > 说明：导出本文档自身的提交发生在本次记录之后，不计入下表。
 
@@ -40,6 +40,9 @@
 | 29 | `d33d9d1` | 2026-11-13 | wyf20867 | docs(口稿): 提交次数对齐为 30 次，并补入「目录结构规约」交付项 | 1 |
 | 30 | `19f0d53` | 2026-11-13 | wyf20867 | docs: 更新 git 提交日志（纳入目录架构整改，共 30 次提交） | 2 |
 | 31 | `b777a72` | 2026-11-13 | wyf20867 | docs(口稿): 按口稿要求 v1.1 重写为三铁律范式 | 2 |
+| 32 | `6cf21e0` | 2026-11-13 | wyf20867 | docs: 更新 git 提交日志（纳入口稿重写，共 31 次提交） | 2 |
+| 33 | `fd2114e` | 2026-11-17 | wyf20867 | style(frontend): 重构全站视觉系统，收敛品牌色系与页面层次 | 20 |
+| 34 | `414d078` | 2026-11-18 | wyf20867 | fix(docker): 修复构建时 sed 引用不存在的 nginx.docker.conf 导致镜像构建失败 | 1 |
 
 ## 二、阶段划分
 
@@ -50,6 +53,7 @@
 | 阶段三 · 智能体与 RAG 能力 | 7–11 | 见上表 |
 | 阶段四 · 验收与交付补全 | 12–17 | 见上表 |
 | 阶段五 · 智能体平台体验增强与目录架构整改 | 18–31 | 见上表 |
+| 阶段六 · 全站视觉重构与交付修复 | 32–34 | 见上表 |
 
 ---
 
@@ -721,3 +725,57 @@
 |---|---:|---:|
 | `deliverables/01-script/甘谷云路-项目逐字稿.md` | 415 | 143 |
 | `deliverables/README.md` | 2 | 2 |
+
+### 32. docs: 更新 git 提交日志（纳入口稿重写，共 31 次提交）
+
+- **提交**：`6cf21e03fe3a5bd9614874da213fc525f6c7dc36`（`6cf21e0`）
+- **作者**：wyf20867 <3272587919@qq.com>
+- **时间**：2026-11-13 17:59:50 +0800
+- **变更**：2 个文件，+215 / -229
+
+| 文件 | 新增 | 删除 |
+|---|---:|---:|
+| `deliverables/02-git-log/git-log-简表.md` | 35 | 68 |
+| `deliverables/02-git-log/git-log.md` | 180 | 161 |
+
+### 33. style(frontend): 重构全站视觉系统，收敛品牌色系与页面层次
+
+- **提交**：`fd2114eb2faede2941221826a7be118d84649c53`（`fd2114e`）
+- **作者**：wyf20867 <3272587919@qq.com>
+- **时间**：2026-11-17 18:29:39 +0800
+- **变更**：20 个文件，+1428 / -529
+- **附注**：同时纳入权限菜单单一来源改造（路由 meta 派生侧栏，无权限页面不再显示）。
+
+| 文件 | 新增 | 删除 |
+|---|---:|---:|
+| `docs/项目目录结构.md` | 1 | 0 |
+| `frontend/src/layout/AppLayout.vue` | 151 | 162 |
+| `frontend/src/router/index.js` | 6 | 83 |
+| `frontend/src/router/nav.js` | 81 | 0 |
+| `frontend/src/router/routes.js` | 100 | 0 |
+| `frontend/src/styles/global.css` | 528 | 92 |
+| `frontend/src/views/AgentView.vue` | 76 | 14 |
+| `frontend/src/views/AnalysisView.vue` | 45 | 15 |
+| `frontend/src/views/DashboardView.vue` | 99 | 46 |
+| `frontend/src/views/EvaluationView.vue` | 10 | 5 |
+| `frontend/src/views/KnowledgeView.vue` | 34 | 5 |
+| `frontend/src/views/LoginView.vue` | 173 | 37 |
+| `frontend/src/views/McpView.vue` | 11 | 11 |
+| `frontend/src/views/ModelServiceView.vue` | 1 | 1 |
+| `frontend/src/views/MultiAgentView.vue` | 32 | 12 |
+| `frontend/src/views/OrchestrationView.vue` | 14 | 14 |
+| `frontend/src/views/OrdersView.vue` | 32 | 13 |
+| `frontend/src/views/PlansView.vue` | 6 | 6 |
+| `frontend/src/views/SystemView.vue` | 16 | 1 |
+| `frontend/src/views/WorkbenchView.vue` | 12 | 12 |
+
+### 34. fix(docker): 修复构建时 sed 引用不存在的 nginx.docker.conf 导致镜像构建失败
+
+- **提交**：`414d0782bcb3d8cbd37fa9bff9d428059b58d472`（`414d078`）
+- **作者**：wyf20867 <3272587919@qq.com>
+- **时间**：2026-11-18 14:29:11 +0800
+- **变更**：1 个文件，+3 / -2
+
+| 文件 | 新增 | 删除 |
+|---|---:|---:|
+| `Dockerfile` | 3 | 2 |

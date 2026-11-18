@@ -122,7 +122,8 @@ const docCount = ref(0)
 onMounted(async () => {
   try {
     const data = await knowledgeApi.stats()
-    docCount.value = (data.files ?? 0) + (data.clauses ?? 0)
+    // 徽标只计上传资料数：内置规范是随代码分发的固件，不占用户上传配额
+    docCount.value = data.files ?? 0
   } catch {
     docCount.value = 0
   }

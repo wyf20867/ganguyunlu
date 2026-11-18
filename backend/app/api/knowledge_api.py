@@ -301,6 +301,10 @@ def stats(db: Session = Depends(get_db), user: User = Depends(get_current_user))
         "data": {
             "files": int(db.scalar(select(func.count()).select_from(KnowledgeFile).where(KnowledgeFile.is_deleted == 0)) or 0),
             "chunks": knowledge.count_chunks(db),
+            # docs = 规范部数（按 doc_code 去重），clauses = 条文条数；两者不能混为一谈
+            "docs": int(db.scalar(
+                select(func.count(func.distinct(KnowledgeDoc.doc_code))).where(KnowledgeDoc.is_deleted == 0)
+            ) or 0),
             "clauses": int(db.scalar(select(func.count()).select_from(KnowledgeDoc).where(KnowledgeDoc.is_deleted == 0)) or 0),
             "embedding": settings.embedding_provider,
             "dim": settings.embedding_dim,
