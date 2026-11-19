@@ -63,8 +63,8 @@ def _client_for(transport: str, user: User, request: Request) -> MCPClient:
         endpoint = str(request.base_url).rstrip("/") + ENDPOINT
         return MCPClient(HttpTransport(endpoint, token=token, timeout=30))
     if transport == "stdio":
-        # 不拉起子进程；StdioTransport.send() 会立即抛明确错误，绝不挂起
-        return MCPClient(StdioTransport())
+        # 真实拉起独立子进程；身份经环境变量注入，角色过滤与 HTTP/inprocess 同口径
+        return MCPClient(StdioTransport(user=user))
     if transport == "inprocess":
         return MCPClient(InProcessTransport(user=user))
     raise BizError(4000, f"不支持的传输方式：{transport}（可用 inprocess / http / stdio）", 400)
@@ -165,7 +165,7 @@ def mcp_status(db: Session = Depends(get_db), user: User = Depends(get_current_u
     data["sessions"] = P.sessions.list()
     data["trace_frames"] = len(P.sessions.recent_trace(limit=P.TRACE_LIMIT))
     data["endpoint"] = ENDPOINT
-    data["stdio_entry"] = None  # 未移植独立 stdio 进程入口
+    data["stdio_entry"] = "backend/scripts/mcp_stdio_server.py"  # 独立 stdio 进程入口脚本
     return ok(data)
 
 
@@ -242,7 +242,7 @@ def mcp_invoke(
         })
     except P.RpcError as exc:
         raise BizError(4000, f"MCP {exc.code}: {exc.message}", 400) from exc
-    except Exception as exc:  # noqa: BLE001 —— stdio 不可用 / http 自请求失败等都给明确错误
+    except Exception as exc:  # noqa: BLE001 —— stdio 进程异常 / http 自请求失败等都给明确错误
         raise BizError(4000, f"MCP 客户端握手失败：{type(exc).__name__}: {exc}", 400) from exc
     finally:
         client.close()

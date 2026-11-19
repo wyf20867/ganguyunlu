@@ -2,8 +2,8 @@
 
 - HttpTransport：走标准 Streamable HTTP（POST JSON-RPC、Mcp-Session-Id、Bearer 鉴权）
 - InProcessTransport：同一进程内走完整协议报文，供管理接口与 Agent 主链路低延迟复用
-- StdioTransport：本项目未移植独立 stdio 进程入口，构造时不拉起子进程，
-  send() 立即返回明确错误（不挂起、不阻塞读管道），由路由层转成 BizError
+- StdioTransport：真实拉起 `backend/scripts/mcp_stdio_server.py` 独立子进程，
+  按 NDJSON 逐帧通信；带读超时、stderr 排空与可靠回收，不挂起、不阻塞读管道
 
 无论哪种传输，客户端都严格执行 initialize → notifications/initialized →
 tools/list → tools/call，不做「跳过握手直接调函数」的假 MCP。
@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
+import queue
 import subprocess
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -25,10 +28,8 @@ from app.mcp.server import MCPContext, server
 CLIENT_INFO = {"name": "ganguyunlu-mcp-client", "version": "1.0.0"}
 CLIENT_CAPABILITIES = {"tools": {}, "resources": {}, "prompts": {}, "sampling": {}}
 
-STDIO_UNAVAILABLE_MESSAGE = (
-    "stdio 传输在本项目不可用：未移植独立进程入口 "
-    "backend/scripts/mcp_stdio_server.py。请改用 inprocess（进程内）或 http（Streamable HTTP）"
-)
+STDIO_DEFAULT_SCRIPT = "scripts/mcp_stdio_server.py"
+STDIO_READ_TIMEOUT = 30  # 单帧响应等待上限（秒），避免子进程异常时永久挂起
 
 
 class Transport:
@@ -104,26 +105,152 @@ class HttpTransport(Transport):
 
 
 class StdioTransport(Transport):
-    """占位实现：本项目未提供 stdio 独立 Server 进程，明确报错而非拉起进程后挂起。
+    """真实 stdio 子进程传输：拉起独立 Server 进程，按 NDJSON 逐帧通信。
 
-    保留类与属性（script / python）以便未来补齐 scripts 目录时平滑替换；
-    当前不创建子进程，send() 直接抛 RuntimeError，close() 为空操作。
+    - 每次构造拉起一个子进程，stdin 写请求、stdout 读响应，UTF-8 行缓冲
+    - 身份通过 MCP_ACTOR_* 环境变量注入子进程，与 HTTP 的 JWT 上下文等价
+    - 读操作带超时（queue + daemon reader），子进程崩溃或卡死不会让调用方永久挂起
+    - stderr 由独立 daemon 线程持续排空，避免管道写满导致子进程阻塞
+    - 通知类消息（无 id）写完即返回，不等待响应，与协议层行为一致
+    - close() 关闭 stdin 后 terminate，超时再 kill，可靠回收进程
     """
 
     name = "stdio"
 
-    def __init__(self, script: str | None = None, python: str | None = None):
+    def __init__(self, script: str | None = None, python: str | None = None,
+                 user: Any = None, timeout: int = STDIO_READ_TIMEOUT,
+                 env: dict | None = None):
         root = Path(__file__).resolve().parents[2]
-        self.script = script or str(root / "scripts" / "mcp_stdio_server.py")
+        self.script = script or str(root / STDIO_DEFAULT_SCRIPT)
         self.python = python or sys.executable
-        self.proc = None  # 刻意不 Popen：避免子进程 stdout 空读造成请求挂起
-        self._subprocess = subprocess  # 保留引用，未来补齐入口时可复用
+        self.user = user
+        self.timeout = max(1, int(timeout))
+        self.extra_env = env or {}
+        self.proc: subprocess.Popen | None = None
+        self._queue: queue.Queue[str] = queue.Queue()
+        self._stderr: list[str] = []
+        self._reader: threading.Thread | None = None
+        self._drainer: threading.Thread | None = None
+
+    def _build_env(self) -> dict:
+        """子进程环境：backend 入 PYTHONPATH，注入调用者身份，强制无缓冲。"""
+        env = os.environ.copy()
+        backend = str(Path(self.script).resolve().parents[1])
+        env["PYTHONPATH"] = backend + os.pathsep + env.get("PYTHONPATH", "")
+        env["PYTHONUNBUFFERED"] = "1"
+        user = self.user
+        if user is not None:
+            env["MCP_ACTOR_ID"] = str(getattr(user, "id", 1) or 1)
+            env["MCP_ACTOR_ROLE"] = str(getattr(user, "role", "admin") or "admin")
+            env["MCP_ACTOR_USERNAME"] = str(getattr(user, "username", "stdio") or "stdio")
+            env["MCP_ACTOR_REAL_NAME"] = str(getattr(user, "real_name", "stdio-client") or "stdio-client")
+        env.update({k: str(v) for k, v in self.extra_env.items()})
+        return env
+
+    def _ensure_started(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            return
+        if not Path(self.script).exists():
+            raise RuntimeError(f"stdio 服务脚本不存在：{self.script}")
+        project_root = str(Path(self.script).resolve().parents[2])
+        try:
+            self.proc = subprocess.Popen(
+                [self.python, self.script],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                cwd=project_root,  # 与主应用同 cwd，保证相对 DATABASE_URL 解析一致
+                env=self._build_env(),
+            )
+        except Exception as exc:  # noqa: BLE001 —— 启动失败转成明确错误，不挂起
+            raise RuntimeError(f"stdio 子进程启动失败：{type(exc).__name__}: {exc}") from exc
+        self._reader = threading.Thread(target=self._read_loop, daemon=True, name="mcp-stdio-reader")
+        self._reader.start()
+        self._drainer = threading.Thread(target=self._drain_stderr, daemon=True, name="mcp-stdio-stderr")
+        self._drainer.start()
+
+    def _read_loop(self) -> None:
+        """守护线程持续读 stdout 入队；结束时放空串唤醒等待中的 send。"""
+        assert self.proc is not None and self.proc.stdout is not None
+        try:
+            for line in self.proc.stdout:
+                self._queue.put(line)
+        except (ValueError, OSError):
+            pass  # 进程关闭时 stdout 被回收，属正常收尾
+        finally:
+            self._queue.put("")
+
+    def _drain_stderr(self) -> None:
+        """守护线程排空 stderr，避免管道写满导致子进程阻塞；保留最近 50 行供排错。"""
+        assert self.proc is not None and self.proc.stderr is not None
+        try:
+            for line in self.proc.stderr:
+                self._stderr.append(line.rstrip())
+                if len(self._stderr) > 50:
+                    del self._stderr[:-50]
+        except (ValueError, OSError):
+            pass
+
+    def _stderr_hint(self) -> str:
+        tail = " | ".join(self._stderr[-3:])
+        return f"；stderr: {tail}" if tail else ""
 
     def send(self, message: dict, session_id: str | None) -> tuple[dict | None, str | None]:
-        raise RuntimeError(STDIO_UNAVAILABLE_MESSAGE)
+        self._ensure_started()
+        assert self.proc is not None and self.proc.stdin is not None
+        if self.proc.poll() is not None:
+            raise RuntimeError(f"stdio 子进程已退出（code={self.proc.returncode}）{self._stderr_hint()}")
+        try:
+            self.proc.stdin.write(json.dumps(message, ensure_ascii=False, default=str) + "\n")
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise RuntimeError(f"stdio 子进程写入失败：{exc}{self._stderr_hint()}") from exc
+
+        if P.is_notification(message):  # 通知无响应，不读 stdout
+            return None, session_id
+
+        try:
+            line = self._queue.get(timeout=self.timeout)
+        except queue.Empty as exc:
+            raise RuntimeError(
+                f"stdio 子进程 {self.timeout}s 内无响应，可能已崩溃或协议卡死{self._stderr_hint()}"
+            ) from exc
+        if not line.strip():
+            raise RuntimeError(f"stdio 子进程 stdout 关闭且未返回响应{self._stderr_hint()}")
+        try:
+            response = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"stdio 返回非法 JSON-RPC：{line[:200]}") from exc
+
+        sid = session_id
+        if isinstance(response, dict) and "result" in response:
+            result = response.get("result") or {}
+            sid = (result.get("_meta") or {}).get("sessionId") or sid
+        return response, sid
 
     def close(self) -> None:
-        return None
+        proc = self.proc
+        self.proc = None
+        if proc is None:
+            return
+        if proc.stdin is not None:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=3)
+            except OSError:
+                pass
 
 
 def _parse_body(body: str) -> Any:

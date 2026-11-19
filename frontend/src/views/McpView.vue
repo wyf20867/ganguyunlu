@@ -2,7 +2,7 @@
   <div class="page mcp-page">
     <div class="page-head">
       <div>
-        <div class="page-head-label">Model Context Protocol</div>
+        <div class="page-head-label">模型上下文协议</div>
         <div class="page-head-title">MCP 协议服务</div>
         <div class="page-head-sub">
           同一批 10 个只读道路运维工具，通过标准协议被任意 MCP 客户端发现、调用与复用；
@@ -26,22 +26,22 @@
         </div>
       </template>
       <div class="stat-row">
-        <div class="stat-box"><b>{{ status.tools ?? 0 }}</b><span>Tools 工具</span></div>
-        <div class="stat-box"><b>{{ status.resources ?? 0 }}</b><span>Resources 资源</span></div>
+        <div class="stat-box"><b>{{ status.tools ?? 0 }}</b><span>工具</span></div>
+        <div class="stat-box"><b>{{ status.resources ?? 0 }}</b><span>资源</span></div>
         <div class="stat-box"><b>{{ status.resource_templates ?? 0 }}</b><span>资源模板</span></div>
-        <div class="stat-box"><b>{{ status.prompts ?? 0 }}</b><span>Prompts 提示词</span></div>
+        <div class="stat-box"><b>{{ status.prompts ?? 0 }}</b><span>提示词</span></div>
         <div class="stat-box"><b>{{ sessions.length }}</b><span>活跃会话</span></div>
       </div>
       <div class="cap-row">
         <el-tag v-for="c in capabilityNames" :key="c" size="small" effect="plain">
-          {{ c }}
+          {{ capabilityLabel(c) }}
         </el-tag>
         <el-tag v-for="t in status.transports || []" :key="t" size="small" type="success" effect="plain">
-          传输 {{ t }}
+          {{ transportLabel(t) }}
         </el-tag>
         <span class="muted endpoint">
           端点 <code>POST {{ status.endpoint || '/api/v1/mcp' }}</code> ·
-          工具源 <code>app.services.agent.TOOLS</code> · 按角色过滤
+          工具与业务主链路同源 · 按角色过滤
         </span>
       </div>
     </el-card>
@@ -49,12 +49,12 @@
     <el-card shadow="never" class="main-card">
       <el-tabs v-model="activeTab">
         <!-- ============ 工具 ============ -->
-        <el-tab-pane label="工具 Tools" name="tools">
+        <el-tab-pane label="工具" name="tools">
           <div class="pane-intro">
             <code>tools/list</code> 运行时按当前角色发现的 {{ meta.tools?.length || 0 }} 个工具，
-            schema 由 <code>app.services.agent.TOOLS</code> 生成；
-            点左侧任意工具即按其 <code>inputSchema</code> 自动填入示例参数（含必填项与常用可选项，已用中文标注），
-            也可点「填入示例」重新填充，再执行 <code>tools/call</code>，右侧显示完整 JSON-RPC 握手帧。
+            参数结构由业务工具层统一生成；
+            点左侧任意工具即按其参数定义自动填入示例参数（含必填项与常用可选项，已用中文标注），
+            也可点「填入示例」重新填充，再执行调用，右侧显示完整协议握手过程。
           </div>
           <div class="tool-layout">
             <div class="tool-list">
@@ -64,7 +64,7 @@
                 <div class="tool-name-en muted">{{ t.name }}</div>
                 <div class="tool-desc">{{ t.description }}</div>
                 <div class="tool-roles muted">可见角色：{{ (t.roles || []).join(' / ') || '全部' }}</div>
-                <el-tag size="small" effect="plain" type="info">只读 readOnlyHint</el-tag>
+                <el-tag size="small" effect="plain" type="info">只读</el-tag>
               </div>
             </div>
             <div class="tool-play">
@@ -85,12 +85,12 @@
               </div>
               <div class="conf-label">传输方式</div>
               <el-select v-model="invokeTransport" size="small" class="transport-select">
-                <el-option label="inprocess 进程内" value="inprocess" />
-                <el-option label="http Streamable HTTP" value="http" />
-                <el-option label="stdio 独立进程（不可用）" value="stdio" />
+                <el-option label="进程内" value="inprocess" />
+                <el-option label="流式 HTTP" value="http" />
+                <el-option label="独立进程" value="stdio" />
               </el-select>
               <div class="conf-tip">
-                http 走真实 POST /api/v1/mcp；stdio 未提供独立进程入口，会立即返回明确错误，不会挂起。
+                HTTP 走真实 POST 协议端点；独立进程由客户端拉起子进程通信，带读超时保护不会挂起。
               </div>
               <el-button type="primary" :icon="Promotion" :loading="invoking" @click="runInvoke">
                 调用 {{ invokeTool }}
@@ -99,15 +99,15 @@
               <div v-if="invokeResult" class="result-box" :class="{ 'is-error': invokeResult.result?.isError }">
                 <div class="result-head">
                   <el-tag size="small" :type="invokeResult.result?.isError ? 'danger' : 'success'" effect="dark">
-                    isError = {{ invokeResult.result?.isError }}
+                    {{ invokeResult.result?.isError ? '执行失败' : '执行成功' }}
                   </el-tag>
                   <span class="muted">{{ invokeResult.transport }} · {{ invokeResult.elapsed_ms }} ms · 发现 {{ invokeResult.discovered_tools?.length }} 个工具</span>
                 </div>
                 <pre class="pre-box">{{ invokeResult.result?.content?.[0]?.text }}</pre>
                 <el-collapse>
-                  <el-collapse-item title="查看完整 JSON-RPC 握手帧">
+                  <el-collapse-item title="查看完整协议握手过程">
                     <div v-for="(f, i) in invokeResult.handshake?.frames || []" :key="i" class="frame-row">
-                      <span class="frame-dir" :class="'dir-' + f.direction">{{ f.direction }}</span>
+                      <span class="frame-dir" :class="'dir-' + f.direction">{{ directionLabel(f.direction) }}</span>
                       <code>{{ f.method }}</code>
                       <span class="muted">{{ brief(f.message) }}</span>
                     </div>
@@ -119,7 +119,7 @@
         </el-tab-pane>
 
         <!-- ============ 资源 ============ -->
-        <el-tab-pane label="资源 Resources" name="resources">
+        <el-tab-pane label="资源" name="resources">
           <div class="pane-intro">
             <code>resources/list</code> 暴露只读的道路运维结构与口径（路线台账、巡查记录、工单、
             规范条文、PCI 指标等，不含真实业务数据与敏感字段）；
@@ -136,8 +136,9 @@
               <div v-for="t in meta.templates" :key="t.uriTemplate" class="res-item">
                 <div><strong>{{ t.name }}</strong> <code>{{ t.uriTemplate }}</code></div>
                 <div class="muted">{{ t.description }}</div>
-                <el-input v-model="templateUri" size="small" placeholder="填入具体 URI，如 gl://tools/query_route_health"
-                          @keyup.enter="readRes(templateUri)" />
+                <el-input v-model="templateUris[t.uriTemplate]" size="small"
+                          :placeholder="`填入具体 URI，如 ${t.example || t.uriTemplate}`"
+                          @keyup.enter="readRes(templateUris[t.uriTemplate])" />
               </div>
             </div>
             <div>
@@ -148,7 +149,7 @@
         </el-tab-pane>
 
         <!-- ============ 提示词 ============ -->
-        <el-tab-pane label="提示词 Prompts" name="prompts">
+        <el-tab-pane label="提示词" name="prompts">
           <div class="pane-intro">
             <code>prompts/get</code> 把道路养护场景的研判套路做成可复用提示词模板，任意 MCP 客户端都能直接取用；
             点上方模板会自动铺好示例参数，改完再点「获取」即可。
@@ -177,11 +178,11 @@
         </el-tab-pane>
 
         <!-- ============ Agent 经 MCP 问答 ============ -->
-        <el-tab-pane label="智能体经 MCP 问答" name="agent">
+        <el-tab-pane label="智能体问答" name="agent">
           <div class="pane-intro">
-            这是 MCP 真正被用起来的地方：本模块自带轻量 SSE 链路，先完成 MCP 握手与
-            <code>tools/list</code>（按角色），把工具 schema 交给大模型做 function calling，
-            每次执行都走 <code>tools/call</code>（<code>execute_tool</code>）；下方逐帧展示过程。
+            这是 MCP 真正被用起来的地方：本模块自带轻量流式问答链路，先完成协议握手与
+            <code>tools/list</code>（按角色），把工具清单交给大模型自主选择调用，
+            每次执行都走 <code>tools/call</code>（业务工具层）；下方逐帧展示过程。
           </div>
           <el-input v-model="question" maxlength="200" placeholder="输入一个需要查业务数据的问题，如 X101 路况如何？">
             <template #append>
@@ -190,7 +191,7 @@
           </el-input>
           <div class="agent-log">
             <div v-for="(l, i) in agentLog" :key="i" class="agent-line" :class="'kind-' + l.kind">
-              <span class="agent-kind">{{ l.kind }}</span> {{ l.text }}
+              <span class="agent-kind">{{ logKindLabel(l.kind) }}</span> {{ l.text }}
             </div>
             <div v-if="!agentLog.length" class="muted">尚未运行。输入一个路况/规范/工单相关问题后点「开始」。</div>
           </div>
@@ -199,9 +200,9 @@
         </el-tab-pane>
 
         <!-- ============ 协议追踪 ============ -->
-        <el-tab-pane label="协议追踪 Trace" name="trace">
+        <el-tab-pane label="协议追踪" name="trace">
           <div class="pane-intro">
-            服务端真实记录每一帧 JSON-RPC 报文（init / 通知 / tools/call…），
+            服务端真实记录每一帧协议报文（初始化 / 通知 / 工具调用…），
             <code>GET /mcp/trace</code> 可查；用于现场证明「不是贴了个 MCP 名字」。
           </div>
           <div class="trace-head">
@@ -210,9 +211,9 @@
           </div>
           <div class="trace-list">
             <div v-for="(f, i) in trace.slice().reverse()" :key="i" class="trace-item">
-              <span class="frame-dir" :class="'dir-' + f.direction">{{ f.direction }}</span>
+              <span class="frame-dir" :class="'dir-' + f.direction">{{ directionLabel(f.direction) }}</span>
               <code class="trace-method">{{ f.method }}</code>
-              <el-tag size="small" effect="plain">{{ f.transport }}</el-tag>
+              <el-tag size="small" effect="plain">{{ transportLabel(f.transport) || f.transport }}</el-tag>
               <span class="muted">{{ formatTs(f.ts) }}</span>
               <div class="trace-payload">{{ f.payload }}</div>
             </div>
@@ -226,15 +227,23 @@
       <div class="foot-grid">
         <div>
           <div class="conf-label">stdio（Claude Desktop / 其他 MCP 客户端）</div>
-          <pre class="pre-box">本项目未移植 stdio 独立进程入口
-（backend/scripts/mcp_stdio_server.py）。
+          <pre class="pre-box">stdio 独立进程入口已就绪：
+backend/scripts/mcp_stdio_server.py
+按 NDJSON 逐行收发 JSON-RPC，stdin/stdout 为协议通道。
 
-POST /mcp/invoke 传 transport=stdio 会
-立即返回明确错误，不会挂起或空等。
+mcp.json 配置示例：
+{
+  "mcpServers": {
+    "ganguyunlu": {
+      "command": "python",
+      "args": ["backend/scripts/mcp_stdio_server.py"],
+      "env": { "MCP_ACTOR_ROLE": "admin" }
+    }
+  }
+}
 
-推荐改用右侧的 Streamable HTTP，
-或在本页直接选 inprocess。</pre>
-          <div class="muted">如需 stdio：后续补齐独立进程脚本后，在 mcp.json 里以 command + args 指向该脚本即可。</div>
+工具按 MCP_ACTOR_ROLE 角色过滤，与页面同口径。</pre>
+          <div class="muted">也可在本页「调用工具」处选 stdio 传输直接验证；身份经环境变量注入，无需 JWT。</div>
         </div>
         <div>
           <div class="conf-label">Streamable HTTP</div>
@@ -259,7 +268,7 @@ Content-Type: application/json
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, Connection, Promotion } from '@element-plus/icons-vue'
 import http from '../api/http'
@@ -279,7 +288,7 @@ const invokeTransport = ref('inprocess')
 const invokeResult = ref(null)
 
 const resourceText = ref('')
-const templateUri = ref('gl://tools/query_route_health')
+const templateUris = reactive({})  // 每个资源模板独立绑定，避免改一个全部联动
 
 const promptName = ref('distress-disposal')
 const promptArgs = ref('{}')
@@ -376,6 +385,21 @@ const agentRunning = ref(false)
 
 const capabilityNames = computed(() => Object.keys(status.value.capabilities || {}))
 
+// 协议能力名 / 传输名 → 中文展示（协议标识保留在 title 供 tooltip 查阅）
+const CAPABILITY_ZH = {
+  tools: '工具发现', resources: '资源', prompts: '提示词',
+  logging: '日志', completion: '自动补全', sampling: '采样',
+}
+const TRANSPORT_ZH = {
+  'streamable-http': '流式 HTTP', stdio: '独立进程', inprocess: '进程内',
+}
+function capabilityLabel(c) { return CAPABILITY_ZH[c] || c }
+function transportLabel(t) { return TRANSPORT_ZH[t] || t }
+const DIRECTION_ZH = { request: '请求', response: '响应', notification: '通知', notice: '通知', inbound: '接收', outbound: '发送' }
+function directionLabel(d) { return DIRECTION_ZH[d] || d }
+const LOG_KIND_ZH = { mcp: '握手', tool: '工具', answer: '回答', done: '完成', error: '错误', notice: '提示', thinking: '思考' }
+function logKindLabel(k) { return LOG_KIND_ZH[k] || k }
+
 // 当前选中工具的 inputSchema：用于渲染中文参数说明（字段含义 / 必填 / 枚举）
 const currentTool = computed(() =>
   (meta.value.tools || []).find(t => t.name === invokeTool.value) || null
@@ -425,6 +449,12 @@ async function loadAll() {
     const [s, m] = await Promise.all([http.get('/mcp/status'), http.get('/mcp/meta')])
     status.value = s || {}
     meta.value = m || meta.value
+    // 每个资源模板按后端 example 各铺一个默认 URI；已手改过的保留用户输入
+    for (const t of meta.value.templates || []) {
+      if (!(t.uriTemplate in templateUris)) {
+        templateUris[t.uriTemplate] = t.example || ''
+      }
+    }
     // 首屏按 prompts/list 与 tools/list 各铺一次示例参数；之后点「刷新」不覆盖用户手改的内容
     if (!promptArgsReady && (meta.value.prompts || []).length) {
       const p = currentPrompt() || meta.value.prompts[0]
@@ -461,7 +491,6 @@ async function runInvoke() {
 
 async function readRes(uri) {
   if (!uri) return
-  templateUri.value = uri
   try {
     const res = await http.post('/mcp/resources/read', { uri })
     resourceText.value = res?.result?.contents?.[0]?.text || '（无内容）'

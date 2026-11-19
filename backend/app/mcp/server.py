@@ -61,8 +61,8 @@ class MCPServer:
             "methods": self.methods(),
             "transports": ["streamable-http", "stdio", "inprocess"],
             "current_transport": transport,
-            "stdio_available": False,
-            "stdio_note": "本项目未移植 backend/scripts/mcp_stdio_server.py，stdio 调用会返回明确错误；请使用 streamable-http 或 inprocess",
+            "stdio_available": True,
+            "stdio_note": "stdio 独立进程入口已移植：backend/scripts/mcp_stdio_server.py；由 StdioTransport 拉起并经环境变量注入角色，可用 streamable-http / stdio / inprocess 三种传输",
             "tools": len(MCP_TOOLS),
             "resources": len(RESOURCES),
             "resource_templates": len(RESOURCE_TEMPLATES),
@@ -403,7 +403,7 @@ class MCPServer:
                 },
             })
 
-        m = re.fullmatch(r"gl://knowledge/clauses/([A-Za-z0-9_\-]+)", uri)
+        m = re.fullmatch(r"gl://knowledge/clauses/(.+)", uri)
         if m:
             return self._json({
                 "doc_code": m.group(1),

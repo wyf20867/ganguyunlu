@@ -76,7 +76,7 @@ RESOURCES: list[dict] = [
     {
         "uri": "gl://knowledge/clauses",
         "name": "规范条文索引",
-        "description": "养护规范条文的 doc_code / clause_no / version / 病害类型模型与检索约定",
+        "description": "养护规范条文的编号、条号、版本、病害类型模型与检索约定",
         "mimeType": "application/json",
     },
     {
@@ -109,19 +109,22 @@ RESOURCE_TEMPLATES: list[dict] = [
     {
         "uriTemplate": "gl://tools/{tool_name}",
         "name": "工具参数结构",
-        "description": "按工具名读取 MCP 工具的完整 inputSchema 与可用角色",
+        "description": "按工具名读取该工具完整的输入参数定义与可用角色",
+        "example": "gl://tools/query_route_health",
         "mimeType": "application/json",
     },
     {
         "uriTemplate": "gl://routes/{route_code}",
         "name": "单条路线台账",
-        "description": "按路线编码（形如 X101）读取该路线台账字段模板",
+        "description": "按路线编码（形如 X101）读取该路线的台账字段模板",
+        "example": "gl://routes/X101",
         "mimeType": "application/json",
     },
     {
         "uriTemplate": "gl://knowledge/clauses/{doc_code}",
         "name": "按规范编号的条文索引",
-        "description": "按 doc_code 读取该规范下的条文索引结构模板",
+        "description": "按规范编号读取该规范下的条文索引结构模板",
+        "example": "gl://knowledge/clauses/JTG 5120-2021",
         "mimeType": "application/json",
     },
 ]
