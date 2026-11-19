@@ -95,6 +95,6 @@ export const appRoutes = [
     path: 'system',
     name: 'system',
     component: () => import('../views/SystemView.vue'),
-    meta: { title: '用户与矿区', group: '系统管理', icon: 'User', roles: ['admin'] }
+    meta: { title: '用户与系统', group: '系统管理', icon: 'User', roles: ['admin'] }
   }
 ]
