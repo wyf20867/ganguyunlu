@@ -21,7 +21,7 @@ backend/tests
 .gitignore
 logs
 docs
-deliverables
+# deliverables 已并入 docs/，随 docs 一并忽略，不再单列
 .DS_Store
 *.md
 
