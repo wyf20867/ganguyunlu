@@ -72,11 +72,10 @@ ganguyunlu/
 │  └─ dev/                           # static_server.py、task.py（统一任务入口）
 ├─ docs/
 │  ├─ 道路智慧运维平台设计文档.md     # 当前设计文档（第三章已补全 RAG/Agent 详细设计）
+│  ├─ 智能体流程图.md                 # 单/多智能体 Mermaid 流程图 + 节点说明 + MCP 协议
 │  ├─ 项目目录结构.md                 # 目录职责、数据三分法、命名约定与"新文件放哪"决策表
 │  ├─ 验收记录_四阶段.md              # 对齐《学生项目验收标准》：四阶段必过项/场景/评分自评/代码索引
-│  ├─ 迭代说明-项目{二,三,四}.md     # 三次迭代的新增能力、修改原因、对上一版本的影响
-│  └─ deliverables/                   # 交付物：01-script 逐字稿 / 02-git-log / 03-agent-flow
-│     （原顶层 deliverables/ 已并入 docs/，与过程文档同属文档域）
+│  └─ 迭代说明-项目{二,三,四}.md     # 三次迭代的新增能力、修改原因、对上一版本的影响
 ├─ logs/                             # 运行时日志（已 gitignore；历史日志在 logs/archive/）
 ├─ tmp/                              # 一次性调试输出（已 gitignore，随时可清）
 ├─ Makefile                          # make 薄包装（真实逻辑在 scripts/dev/task.py，跨平台）
