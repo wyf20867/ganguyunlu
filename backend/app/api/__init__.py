@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api import (
     agent_api,
+    agent_flow_api,
     analytics,
     auth,
     dashboard,
@@ -32,6 +33,7 @@ for module in (
     exports,
     system,
     agent_api,
+    agent_flow_api,
     platform_api,
 ):
     api_router.include_router(module.router)

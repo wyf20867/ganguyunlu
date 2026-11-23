@@ -353,6 +353,22 @@ class OrchestrationConfig(Base):
     temperature: Mapped[float] = mapped_column(Numeric(3, 2), nullable=False, default=0.30)
     retrieval_enabled: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
     top_k: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    # 可视化拖拽编排图：JSON 字符串，结构 {"nodes": [...], "edges": [...]}。
+    # 为空时前端按默认 3 节点链路（接收问题→知识检索→组装回答）生成，保持历史行为。
+    graph_json: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class AgentFlow(Base):
+    """可视化编排方案：画布节点与连线以 JSON 存储，同一时刻仅一个方案启用。"""
+
+    __tablename__ = "t_agent_flow"
+
+    id: Mapped[int] = mapped_column(ID, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False, default="默认编排")
+    nodes_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    edges_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    is_active: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
 
 

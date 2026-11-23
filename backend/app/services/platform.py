@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import threading
 import time
 import uuid
@@ -27,7 +28,135 @@ from app.services import knowledge, llm
 _OBFUSCATE_SECRET = settings.jwt_secret.encode("utf-8")
 
 DEFAULT_AGENT_NAME = "甘谷云路学习助手"
-DEFAULT_SYSTEM_PROMPT = ""
+# 编排页默认系统提示词。注意：knowledge.answer_question 在编排提示词非空时会用它
+# 整体替换内置 SYSTEM_PROMPT，因此这里必须自带「引用编号 + 防编造」约束，与内置模板等效。
+DEFAULT_SYSTEM_PROMPT = """你是「甘谷云路」公路养护智能助手，服务对象是甘谷县公路养护管理站的技术人员。
+
+回答要求：
+1. 优先依据知识库检索到的规范条文与上传资料作答，逐条标注引用编号（如 [1]）及条文出处（规范编号 + 条号）。
+2. 资料中有依据时，直接给出结论、处置措施和条文编号，不要再声明“资料不足”。
+3. 完全找不到可用依据时，才回答“现有资料不足以回答”，且不得编造条文号、数值或结论。
+4. 涉及现场处置建议时，给出可操作步骤，并提示按《公路养护安全作业规程》布设作业区。
+5. 可调用路况查询、气象、巡查等业务工具获取实时信息辅助判断；工具数据与现行规范冲突时，以规范为准并说明差异。
+6. 回答简明、分点，使用中文。"""
+
+# ---- 可视化拖拽编排图 ----
+# 默认 3 节点链路：接收问题 → 知识检索 → 组装回答。前端在后端无图时按此渲染。
+# 节点 kind 决定其在问答链路中的语义映射：
+#   input     接收问题（固定）
+#   retrieval 知识检索（对应 retrieval_enabled / top_k）
+#   llm       组装回答（对应 system_prompt / temperature）
+#   tool      业务工具扩展（纯可视化占位，提示模型可调用工具）
+#   output    输出结果（固定）
+DEFAULT_GRAPH: dict = {
+    "nodes": [
+        {"id": "n_input", "kind": "input", "label": "接收问题", "x": 60, "y": 150, "fixed": True},
+        {"id": "n_retrieval", "kind": "retrieval", "label": "知识检索", "x": 300, "y": 150},
+        {"id": "n_llm", "kind": "llm", "label": "组装回答", "x": 540, "y": 150, "fixed": True},
+        {"id": "n_output", "kind": "output", "label": "输出结果", "x": 780, "y": 150, "fixed": True},
+    ],
+    "edges": [
+        {"id": "e1", "from": "n_input", "to": "n_retrieval"},
+        {"id": "e2", "from": "n_retrieval", "to": "n_llm"},
+        {"id": "e3", "from": "n_llm", "to": "n_output"},
+    ],
+}
+
+_ALLOWED_KINDS = {"input", "retrieval", "llm", "tool", "output"}
+# 节点 config 白名单：仅基础标量，避免任意结构入库
+_NODE_CONFIG_KEYS = {"top_k", "system_prompt", "temperature", "tool_name", "remark"}
+
+
+def _normalize_config(raw) -> dict:
+    """收敛节点配置为安全标量字典。"""
+    if not isinstance(raw, dict):
+        return {}
+    cfg: dict = {}
+    for key in _NODE_CONFIG_KEYS:
+        if key not in raw:
+            continue
+        val = raw[key]
+        if key == "top_k":
+            cfg[key] = int(_safe_num(val, 3, 1, 10))
+        elif key == "temperature":
+            cfg[key] = round(_safe_num(val, 0.3, 0.0, 1.0), 2)
+        elif isinstance(val, (str, int, float)):
+            cfg[key] = str(val)[:200]
+    return cfg
+
+
+def _normalize_graph(raw: dict | None) -> dict | None:
+    """把前端传入的图结构收敛为安全白名单，避免超大 payload / 任意字段入库。
+    返回 None 表示不修改；返回 dict 表示写库。"""
+    if not isinstance(raw, dict):
+        return None
+    nodes_raw = raw.get("nodes")
+    edges_raw = raw.get("edges")
+    if not isinstance(nodes_raw, list) or not isinstance(edges_raw, list):
+        return None
+    # 上限保护：节点 <= 40，边 <= 80，label <= 60 字符
+    nodes: list[dict] = []
+    seen_ids: set[str] = set()
+    for item in nodes_raw[:40]:
+        if not isinstance(item, dict):
+            continue
+        nid = str(item.get("id") or "").strip()[:64]
+        kind = str(item.get("kind") or "").strip()
+        if not nid or nid in seen_ids or kind not in _ALLOWED_KINDS:
+            continue
+        seen_ids.add(nid)
+        node = {
+            "id": nid,
+            "kind": kind,
+            "label": str(item.get("label") or kind)[:60],
+            "x": _safe_num(item.get("x"), 0.0, -100000, 100000),
+            "y": _safe_num(item.get("y"), 0.0, -100000, 100000),
+        }
+        if item.get("fixed"):
+            node["fixed"] = True
+        disabled = item.get("disabled")
+        if isinstance(disabled, bool):
+            node["disabled"] = disabled
+        cfg = _normalize_config(item.get("config"))
+        if cfg:
+            node["config"] = cfg
+        nodes.append(node)
+
+    edges: list[dict] = []
+    seen_edges: set[tuple[str, str]] = set()
+    for item in edges_raw[:80]:
+        if not isinstance(item, dict):
+            continue
+        src = str(item.get("from") or "").strip()[:64]
+        dst = str(item.get("to") or "").strip()[:64]
+        # 两端必须是已接受的节点，剔除悬空边（含指向被拒绝节点的边）
+        if not src or not dst or src == dst or (src, dst) in seen_edges:
+            continue
+        if src not in seen_ids or dst not in seen_ids:
+            continue
+        seen_edges.add((src, dst))
+        edges.append({"id": f"e_{len(edges) + 1}", "from": src, "to": dst})
+    return {"nodes": nodes, "edges": edges}
+
+
+def _safe_num(value, default: float, low: float, high: float) -> float:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return default
+    return min(max(num, low), high)
+
+
+def graph_from_row(row: OrchestrationConfig | None) -> dict:
+    """读取图；无图 / 解析失败回退默认图（不修改库）。"""
+    if row and row.graph_json:
+        try:
+            parsed = json.loads(row.graph_json)
+            if isinstance(parsed, dict) and isinstance(parsed.get("nodes"), list):
+                return parsed
+        except (ValueError, TypeError):
+            pass
+    return json.loads(json.dumps(DEFAULT_GRAPH))  # 深拷贝，避免调用方改动污染常量
 
 VENDOR_PRESETS: dict[str, dict] = {
     "deepseek": {
@@ -132,6 +261,13 @@ def save_orchestration(db: Session, payload: dict) -> OrchestrationConfig:
     row.temperature = min(max(float(payload.get("temperature") or 0.3), 0.0), 1.0)
     row.retrieval_enabled = 1 if payload.get("retrieval_enabled", True) else 0
     row.top_k = min(max(int(payload.get("top_k") or 3), 1), 10)
+
+    # 图结构：payload 带 graph 时规范化入库；不带则保留原图。
+    if "graph" in payload and payload.get("graph") is not None:
+        graph = _normalize_graph(payload.get("graph"))
+        if graph is not None:
+            row.graph_json = json.dumps(graph, ensure_ascii=False)
+
     db.commit()
     db.refresh(row)
     return row

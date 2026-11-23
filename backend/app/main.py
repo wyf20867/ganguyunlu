@@ -29,6 +29,7 @@ def _migrate_schema(engine) -> None:
     wanted = {
         "t_agent_run": ["session_no VARCHAR(40)"],
         "t_eval_run": ["mode VARCHAR(10) DEFAULT 'hybrid'", "review SMALLINT DEFAULT 0"],
+        "t_orchestration_config": ["graph_json TEXT"],
     }
     with engine.connect() as conn:
         for table, columns in wanted.items():

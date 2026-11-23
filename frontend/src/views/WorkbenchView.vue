@@ -353,7 +353,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Search, WarningFilled, MagicStick, Document, Upload } from '@element-plus/icons-vue'
@@ -697,11 +697,26 @@ async function doCreate() {
   }
 }
 
+function applyRouteQuery(reset = false) {
+  if (reset) Object.assign(filters, { status: '', route_code: '', need_manual: '', keyword: '' })
+  if (route.query.keyword) filters.keyword = String(route.query.keyword)
+  if (route.query.status !== undefined) filters.status = String(route.query.status)
+  if (route.query.need_manual !== undefined) filters.need_manual = Number(route.query.need_manual)
+  if (route.query.route_code) filters.route_code = String(route.query.route_code)
+}
+
 onMounted(async () => {
   routes.value = await routeApi.list()
-  if (route.query.keyword) filters.keyword = String(route.query.keyword)
+  applyRouteQuery()
   await loadList()
   if (route.query.record) await loadDetailById(route.query.record)
+})
+
+// 同一页面内 query 变化时组件会复用，需同步筛选并重新拉列表
+watch(() => route.query, async (q) => {
+  applyRouteQuery(true)
+  await loadList()
+  if (q.record) await loadDetailById(q.record)
 })
 </script>
 

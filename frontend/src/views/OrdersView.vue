@@ -296,6 +296,7 @@ async function submitCreate() {
 onMounted(async () => {
   routes.value = await routeApi.list()
   if (route.query.keyword) filters.keyword = String(route.query.keyword)
+  if (route.query.status !== undefined) filters.status = String(route.query.status)
   await load()
 })
 </script>

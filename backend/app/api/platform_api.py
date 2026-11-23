@@ -178,10 +178,11 @@ def get_orchestration(db: Session = Depends(get_db), user: User = Depends(get_cu
     row = platform.get_orchestration(db)
     data = {
         "agent_name": row.agent_name if row else platform.DEFAULT_AGENT_NAME,
-        "system_prompt": row.system_prompt if row else platform.DEFAULT_SYSTEM_PROMPT,
+        "system_prompt": (row.system_prompt if row and row.system_prompt else platform.DEFAULT_SYSTEM_PROMPT),
         "temperature": float(row.temperature) if row else 0.3,
         "retrieval_enabled": bool(row.retrieval_enabled) if row else True,
         "top_k": row.top_k if row else 3,
+        "graph": platform.graph_from_row(row),
         "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
     }
     return {"code": 0, "message": "ok", "data": data}
@@ -201,6 +202,7 @@ def save_orchestration(
             "temperature": payload.temperature,
             "retrieval_enabled": payload.retrieval_enabled,
             "top_k": payload.top_k,
+            "graph": payload.graph,
         },
     )
     return {"code": 0, "message": "编排配置已保存，对在线问答与智能体即时生效", "data": {"updated_at": row.updated_at.isoformat() if row.updated_at else None}}

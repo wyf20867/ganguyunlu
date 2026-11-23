@@ -100,7 +100,7 @@ export const platformApi = {
   removeProvider: (id) => http.delete(`/models/providers/${id}`),
   setDefaultProvider: (id) => http.post(`/models/providers/${id}/default`),
   testProvider: (id) => http.post(`/models/providers/${id}/test`),
-  // 智能体编排
+  // 智能体编排（表单配置）
   getOrchestration: () => http.get('/orchestration'),
   saveOrchestration: (payload) => http.put('/orchestration', payload),
   // 问答评估
@@ -115,4 +115,16 @@ export const platformApi = {
   evalRuns: (params = {}) => http.get('/rag-eval/runs', { params }),
   evalRun: (runNo) => http.get(`/rag-eval/runs/${runNo}`),
   evalReview: (runNo, review) => http.put(`/rag-eval/runs/${runNo}/review`, { review })
+}
+
+// 智能体可视化编排（画布方案 / 可执行 DAG）
+export const flowApi = {
+  getFlow: (flowId) => http.get('/flow', { params: flowId ? { flow_id: flowId } : {} }),
+  listFlows: () => http.get('/flow/list'),
+  tools: () => http.get('/flow/tools'),
+  saveFlow: (payload) => http.put('/flow', payload),
+  activateFlow: (id) => http.post('/flow/activate', { id }),
+  deleteFlow: (flowId) => http.delete(`/flow/${flowId}`),
+  validateFlow: (payload) => http.post('/flow/validate', payload),
+  runFlow: (payload) => http.post('/flow/run', payload, { timeout: 150000 })
 }

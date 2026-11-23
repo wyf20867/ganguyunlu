@@ -160,6 +160,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { MagicStick, Refresh } from '@element-plus/icons-vue'
 import PageHead from '../components/PageHead.vue'
@@ -167,6 +168,7 @@ import StatusTag from '../components/StatusTag.vue'
 import { planApi, routeApi } from '../api'
 import { useAuthStore } from '../stores/auth'
 
+const route = useRoute()
 const auth = useAuthStore()
 const canReview = computed(() => ['admin', 'approver'].includes(auth.role))
 const canGenerate = computed(() => ['admin', 'technician'].includes(auth.role))
@@ -281,6 +283,7 @@ async function submitGenerate() {
 
 onMounted(async () => {
   routes.value = await routeApi.list()
+  if (route.query.status !== undefined) filters.status = Number(route.query.status)
   await load()
 })
 </script>

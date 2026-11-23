@@ -16,40 +16,40 @@
         </div>
       </div>
       <div class="hero-metrics">
-        <div><b>{{ counts.records ?? 0 }}</b><span>巡查记录总数</span></div>
-        <div><b>{{ loop.loop_rate_percent ?? 0 }}<em>%</em></b><span>近 30 天中/重工单闭环率</span></div>
-        <div><b>{{ loop.lead_time_hours ?? 0 }}<em>h</em></b><span>贯通时延中位数</span></div>
-        <div><b>{{ counts.pending_records ?? 0 }}</b><span>待处理巡查记录</span></div>
-        <div><b>{{ counts.open_orders ?? 0 }}</b><span>未完工工单</span></div>
+        <div class="clickable" role="button" tabindex="0" title="进入巡查工作台" @click="go('/workbench')" @keyup.enter="go('/workbench')"><b>{{ counts.records ?? 0 }}</b><span>巡查记录总数</span></div>
+        <div class="clickable" role="button" tabindex="0" title="进入工单中心查看闭环指标" @click="go('/orders')" @keyup.enter="go('/orders')"><b>{{ loop.loop_rate_percent ?? 0 }}<em>%</em></b><span>近 30 天中/重工单闭环率</span></div>
+        <div class="clickable" role="button" tabindex="0" title="进入工单中心" @click="go('/orders')" @keyup.enter="go('/orders')"><b>{{ loop.lead_time_hours ?? 0 }}<em>h</em></b><span>贯通时延中位数</span></div>
+        <div class="clickable" role="button" tabindex="0" title="进入巡查工作台" @click="go('/workbench', { status: 0 })" @keyup.enter="go('/workbench', { status: 0 })"><b>{{ counts.pending_records ?? 0 }}</b><span>待处理巡查记录</span></div>
+        <div class="clickable" role="button" tabindex="0" title="查看未完工工单" @click="go('/orders', { status: 0 })" @keyup.enter="go('/orders', { status: 0 })"><b>{{ counts.open_orders ?? 0 }}</b><span>未完工工单</span></div>
       </div>
     </section>
 
     <div class="grid grid-5" style="margin-top: 16px">
-      <div class="card kpi">
+      <div class="card kpi clickable" role="button" tabindex="0" title="进入巡查工作台" @click="go('/workbench')" @keyup.enter="go('/workbench')">
         <div class="accent"></div>
         <div class="label">本月巡查量</div>
         <div class="value">{{ counts.month_records ?? 0 }}<span class="unit">条</span></div>
         <div class="hint">今日新增 {{ counts.today_records ?? 0 }} 条</div>
       </div>
-      <div class="card kpi success">
+      <div class="card kpi success clickable" role="button" tabindex="0" title="查看已确认入库记录" @click="go('/workbench', { status: 2 })" @keyup.enter="go('/workbench', { status: 2 })">
         <div class="accent"></div>
         <div class="label">已确认入库</div>
         <div class="value">{{ counts.confirmed_records ?? 0 }}<span class="unit">条</span></div>
         <div class="hint">挂接率 {{ counts.attach_rate_percent ?? 0 }}%</div>
       </div>
-      <div class="card kpi warning">
+      <div class="card kpi warning clickable" role="button" tabindex="0" title="查看需人工介入的记录" @click="go('/workbench', { need_manual: 1 })" @keyup.enter="go('/workbench', { need_manual: 1 })">
         <div class="accent"></div>
         <div class="label">人工介入待办</div>
         <div class="value">{{ counts.manual_records ?? 0 }}<span class="unit">条</span></div>
         <div class="hint">低置信度 / R2 / R4</div>
       </div>
-      <div class="card kpi">
+      <div class="card kpi clickable" role="button" tabindex="0" title="查看待审核养护建议" @click="go('/plans', { status: 0 })" @keyup.enter="go('/plans', { status: 0 })">
         <div class="accent"></div>
         <div class="label">待审核建议</div>
         <div class="value">{{ counts.pending_plans ?? 0 }}<span class="unit">条</span></div>
         <div class="hint">审核通过后生成工单</div>
       </div>
-      <div class="card kpi danger">
+      <div class="card kpi danger clickable" role="button" tabindex="0" title="进入工单中心" @click="go('/orders')" @keyup.enter="go('/orders')">
         <div class="accent"></div>
         <div class="label">近 30 天应派工</div>
         <div class="value">{{ loop.eligible_count ?? 0 }}<span class="unit">单</span></div>
@@ -71,7 +71,16 @@
     <div class="grid grid-2" style="margin-top: 16px">
       <div class="card card-pad route-card">
         <div class="section-title">路线风险概览 <small>PCI 等级分布</small></div>
-        <div v-for="route in data.route_risk" :key="route.route_code" class="route-row">
+        <div
+          v-for="route in data.route_risk"
+          :key="route.route_code"
+          class="route-row clickable"
+          role="button"
+          tabindex="0"
+          :title="`查看 ${route.route_code} 路段分析`"
+          @click="go('/analysis', { route: route.route_code })"
+          @keyup.enter="go('/analysis', { route: route.route_code })"
+        >
           <div class="route-main">
             <div class="route-name">
               <strong>{{ route.route_code }}</strong>
@@ -91,8 +100,8 @@
         </div>
       </div>
       <div class="card card-pad">
-        <div class="section-title">低 PCI 路段 <small>PCI &lt; 70，优先安排养护</small></div>
-        <el-table :data="data.low_pci_elements || []" size="small" max-height="252" @row-click="openElement">
+        <div class="section-title">低 PCI 路段 <small>点击行查看该单元详情</small></div>
+        <el-table :data="data.low_pci_elements || []" size="small" max-height="252" row-class-name="clickable-row" @row-click="openElement">
           <el-table-column prop="element_id" label="模型节点" min-width="200" show-overflow-tooltip />
           <el-table-column prop="route_code" label="路线" width="80" />
           <el-table-column prop="stk_range" label="桩号区间" width="140" />
@@ -119,12 +128,19 @@
       </div>
       <div class="card card-pad">
         <div class="section-title">最近工单 <small>派发 → 完工 → 回执</small></div>
-        <div v-for="item in data.recent_orders" :key="item.order_no" class="feed">
+        <div
+          v-for="item in data.recent_orders"
+          :key="item.order_no"
+          class="feed"
+          :title="`在工单中心查看 ${item.order_no}`"
+          @click="openOrder(item)"
+        >
           <div class="feed-dot" :class="{ ok: item.status === 1 }"></div>
           <div class="feed-main">
             <div class="feed-title"><span class="mono">{{ item.order_no }}</span><StatusTag :value="item.status" kind="order" /></div>
             <div class="feed-sub">{{ item.element_id }} · 严重度 {{ item.severity }} · {{ item.finished_at || '未完工' }}</div>
           </div>
+          <el-icon><ArrowRight /></el-icon>
         </div>
       </div>
     </div>
@@ -216,12 +232,20 @@ async function load() {
   }
 }
 
+function go(path, query = {}) {
+  router.push({ path, query })
+}
+
 function openRecord(item) {
-  router.push({ path: '/workbench', query: { record: item.record_id } })
+  go('/workbench', { record: item.record_id })
 }
 
 function openElement(row) {
-  router.push({ path: '/analysis', query: { element: row.element_id } })
+  go('/analysis', { element: row.element_id })
+}
+
+function openOrder(item) {
+  go('/orders', { keyword: item.order_no })
 }
 
 onMounted(load)
@@ -244,6 +268,19 @@ onMounted(load)
 .hero-metrics div { min-width: 118px; }
 .hero-metrics em { font-style: normal; font-size: 13px; color: #9dbdd6; margin-left: 3px; }
 .hero-metrics span { display: block; margin-top: 1px; }
+
+/* 看板全页可点击：键盘可达、悬停反馈 */
+.clickable { cursor: pointer; }
+.hero-metrics .clickable { padding: 4px 8px; margin: -4px -8px; border-radius: 8px; transition: background-color var(--dur) var(--ease); }
+.hero-metrics .clickable:hover { background: rgba(255, 255, 255, 0.13); }
+.hero-metrics .clickable:focus-visible { outline: 2px solid #9dbdd6; outline-offset: 1px; }
+.card.kpi.clickable { transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.card.kpi.clickable:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(30, 63, 95, 0.13); }
+.card.kpi.clickable:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.route-row.clickable { padding-left: 8px; padding-right: 8px; margin: 0 -8px; border-radius: 8px; transition: background-color var(--dur) var(--ease); }
+.route-row.clickable:hover { background: var(--brand-50); }
+.route-row.clickable:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
+:deep(.clickable-row) { cursor: pointer; }
 
 .route-card { display: flex; flex-direction: column; }
 .route-card .section-title { flex: none; }

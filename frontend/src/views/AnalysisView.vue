@@ -273,6 +273,7 @@ async function openElement(row) {
 
 onMounted(async () => {
   routes.value = await routeApi.list()
+  if (route.query.route) routeCode.value = String(route.query.route)
   if (route.query.element) {
     const elementId = String(route.query.element)
     routeCode.value = elementId.split('-')[0] || 'X101'

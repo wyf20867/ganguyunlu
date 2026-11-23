@@ -49,6 +49,12 @@ class OrchestrationRequest(BaseModel):
     temperature: float = Field(0.3, ge=0, le=1)
     retrieval_enabled: bool = True
     top_k: int = Field(3, ge=1, le=10)
+    # 可视化拖拽编排图；不传 / 传 null 表示不修改（保留原图）。
+    # 前端「重置画布」时传入一份新的默认图结构即可覆盖。
+    graph: dict | None = Field(
+        None,
+        description="拖拽编排图，结构 {'nodes': [...], 'edges': [...]}；无此字段时不改动已有图",
+    )
 
 
 class EvalCaseRequest(BaseModel):
