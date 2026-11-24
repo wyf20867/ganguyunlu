@@ -136,12 +136,17 @@ def _openai_chat(
     tools: list[dict] | None,
     temperature: float,
     timeout: float,
+    enable_thinking: bool | None = None,
 ) -> dict | None:
     payload: dict[str, Any] = {
         "model": cfg.model,
         "messages": messages,
         "temperature": temperature,
     }
+    # DashScope 的 Qwen3 系列默认开启思考链，RAG 场景会额外消耗 60~80s。
+    # 仅对 qwen3 模型透传该开关，避免影响其它兼容接口。
+    if enable_thinking is not None and "qwen3" in (cfg.model or "").lower():
+        payload["enable_thinking"] = bool(enable_thinking)
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
@@ -173,14 +178,18 @@ def chat(
     tools: list[dict] | None = None,
     temperature: float = 0.1,
     timeout: float | None = None,
+    enable_thinking: bool | None = None,
 ) -> dict | None:
-    """统一对话入口；未配置 / 超时 / 不可达 / 返回异常一律返回 None，由上层降级。"""
+    """统一对话入口；未配置 / 超时 / 不可达 / 返回异常一律返回 None，由上层降级。
+
+    enable_thinking=False 用于 Qwen3 等默认开启思考链的模型，RAG 问答可显著降延迟。
+    """
     if not cfg.enabled:
         return None
     limit = float(timeout if timeout is not None else cfg.timeout)
     if provider(cfg) == "ollama":
         return _ollama_chat(cfg, messages, tools, temperature, limit)
-    return _openai_chat(cfg, messages, tools, temperature, limit)
+    return _openai_chat(cfg, messages, tools, temperature, limit, enable_thinking)
 
 
 def _merge_delta_calls(agg: dict[int, dict], deltas: list[dict]) -> None:

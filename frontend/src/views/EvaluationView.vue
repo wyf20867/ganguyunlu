@@ -121,8 +121,11 @@
       </template>
 
       <div class="eval-desc muted">
-        固定问题集逐题判定：检索是否命中预期依据、回答是否有引用支撑、资料外是否诚实拒答，并对比
-        hybrid / vector / keyword 三种检索模式。全部本地执行，不调用大模型，不写问答历史。
+        固定问题集逐题判定：检索是否命中预期依据；勾选「含离线问答」后逐题生成回答，并校验引用支撑与资料外是否诚实拒答。
+        检索模式可在下方切换（hybrid / vector / keyword），切换后重新运行即可对比。
+        <template v-if="evalWithAnswer">本次已勾选离线问答，将调用已配置的生成模型逐题作答，耗时较长；</template>
+        <template v-else>本次仅做本地检索判定，不调用大模型；</template>
+        评估过程不写入问答历史。
       </div>
 
       <div class="eval-warn">

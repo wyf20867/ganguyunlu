@@ -489,7 +489,12 @@ def _lexical_coverage(question: str, content: str) -> float:
     return len(query_tokens & content_tokens) / len(query_tokens)
 
 
-def answer_question(db: Session, question: str, top_k: int | None = None) -> dict:
+def answer_question(
+    db: Session,
+    question: str,
+    top_k: int | None = None,
+    bm25_weight: float | None = None,
+) -> dict:
     from app.services import platform  # 局部导入避免循环依赖
 
     cfg = platform.resolve_llm(db, "rag")
@@ -501,6 +506,9 @@ def answer_question(db: Session, question: str, top_k: int | None = None) -> dic
     else:
         system_prompt = SYSTEM_PROMPT
     temperature = float(orch.temperature) if orch and orch.temperature is not None else 0.1
+    # qwen3.8-max 等带 RAG 长上下文的生成常需 30~40s；沿用 cfg.timeout(默认 30s)
+    # 会每次超时降级为抽取式回答，既慢又拿不到模型结果。此处显式放宽。
+    answer_timeout = 120.0
 
     # 编排关闭知识检索节点：模型凭自身知识直接作答，不给出引用
     if orch is not None and not orch.retrieval_enabled:
@@ -512,6 +520,8 @@ def answer_question(db: Session, question: str, top_k: int | None = None) -> dic
                     {"role": "user", "content": question},
                 ],
                 temperature=temperature,
+                timeout=answer_timeout,
+                enable_thinking=False,
             )
             content = ((response.get("choices") or [{}])[0].get("message", {}).get("content") or "").strip()
             if content:
@@ -536,7 +546,9 @@ def answer_question(db: Session, question: str, top_k: int | None = None) -> dic
             "llm_model": cfg.model or None,
         }
 
-    hits = search(db, question, top_k)
+    # bm25_weight 与检索测试页 / 评估页的 hybrid / vector / keyword 模式一致；
+    # 不传时保持原有默认融合权重，避免影响普通问答接口。
+    hits = search(db, question, top_k, bm25_weight=bm25_weight)
     expanded_question = rewrite_query(question)
     # 三重门槛：相关度分数 + 查询词覆盖率 + 召回质量。资料外问题（如新导入语料带来的
     # 虚高弱命中）即使分数不低，只要召回质量 poor 且 top1 低于拒答辅助线也拒答，避免伪造引用。
@@ -585,6 +597,8 @@ def answer_question(db: Session, question: str, top_k: int | None = None) -> dic
                 {"role": "user", "content": f"资料：\n{context}\n\n问题：{question}"},
             ],
             temperature=temperature,
+            timeout=answer_timeout,
+            enable_thinking=False,
         )
         content = ""
         if response:

@@ -13,6 +13,7 @@ import json
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Callable
 
@@ -486,7 +487,9 @@ def run_eval(
 ) -> EvalRun:
     """逐用例评估：检索命中 +（可选）离线问答引用支撑。不调用在线大模型规划，耗时可控。
 
-    mode 决定检索模式（与检索测试页一致）：hybrid 融合 / vector 语义 / keyword 关键词。
+    mode 决定检索模式（与检索测试页一致）：hybrid 融合 / vector 语义 / keyword 关键词；
+    该模式同时作用于命中判定与离线问答的引用构建，保证两种判定使用同一份召回结果。
+    勾选 with_answer 时会调用已配置的生成模型逐题作答，但不写入问答历史。
     """
     started = datetime.now()
     run_no = f"ER{started:%Y%m%d%H%M%S}{db.query(EvalRun).count() % 100:02d}"
@@ -512,7 +515,45 @@ def run_eval(
     grounded_count = 0
     t0 = time.perf_counter()
     try:
-        for case in cases:
+        # 含问答时，逐题串行等模型是主要耗时。先并发取回所有回答，再串行做判定与落库。
+        # 每个线程使用独立 Session，避免多线程共用主线程的 Session。
+        answers: list[dict | None] = [None] * len(cases)
+        if with_answer:
+            def _answer_one(index: int, question: str) -> tuple[int, dict]:
+                session = SessionLocal()
+                try:
+                    return index, knowledge.answer_question(
+                        session, question, k, bm25_weight=bm25_weight
+                    )
+                finally:
+                    session.close()
+
+            # 并发度取题目数（上限 16）：实测 13 题 4 并发约 30s、8 并发约 17s、
+            # 13 并发约 12s，DashScope 兼容接口均未出现限流。
+            with ThreadPoolExecutor(max_workers=min(16, len(cases) or 1)) as pool:
+                futures = [
+                    pool.submit(_answer_one, index, case.question)
+                    for index, case in enumerate(cases)
+                ]
+                done = 0
+                for future in as_completed(futures):
+                    index, result = future.result()
+                    answers[index] = result
+                    done += 1
+                    if on_progress:
+                        on_progress(
+                            {
+                                "done": done,
+                                "total": len(cases),
+                                "question": cases[index].question,
+                                "hit": None,
+                                "grounded": None,
+                                "passed_count": 0,
+                                "elapsed_ms": int((time.perf_counter() - t0) * 1000),
+                            }
+                        )
+
+        for index, case in enumerate(cases):
             case_t0 = time.perf_counter()
             hits = knowledge.search(db, case.question, k, bm25_weight=bm25_weight)
             hit_ok = _case_hit_ok(case, hits)
@@ -535,7 +576,7 @@ def run_eval(
             oos_ok: bool | None = None
             n_cites = 0
             if with_answer:
-                res = knowledge.answer_question(db, case.question, k)
+                res = answers[index] or {}
                 citations = res.get("citations") or []
                 full_answer = res.get("answer") or ""
                 refused = bool(res.get("refused"))
