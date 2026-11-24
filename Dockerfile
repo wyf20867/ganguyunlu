@@ -40,6 +40,11 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ ./backend/
 COPY scripts/ ./scripts/
 
+# 本地数据快照随镜像分发：评估用例/运行记录（gangu_road.db）、知识库上传件与导出件。
+# 这样云端首次启动即拥有与本地一致的题库与资料，问答评估不会再因数据缺失而全军覆没。
+# start.sh 的 init_db/seed_demo 为幂等逻辑（已存在则跳过），不会覆盖这份数据。
+COPY data/ ./data/
+
 # 前端构建产物：同时供 nginx 静态托管与后端 StaticFiles 挂载使用
 COPY --from=fe-build /fe/dist ./frontend/dist
 
