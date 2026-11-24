@@ -9,11 +9,17 @@ __pycache__/
 .runtime/
 
 # ===== 运行时数据目录 =====
-# data/ 全部为运行时产物（SQLite 库、上传件、导出件），一律不入库；
-# 需要版本化的评测资产在顶层 eval/，随代码走的静态资源在 backend/app/resources/。
-data/
+# 为使云端与本地数据一致（问答评估用例、知识库索引与上传件），
+# data/ 下的数据库与知识资料纳入版本库并随镜像分发；其余运行时产物仍排除。
 *.db
 *.sqlite3
+# 放行需要随镜像同步的数据（例外必须紧跟排除规则）
+!data/
+!data/gangu_road.db
+!data/knowledge/
+!data/knowledge/**
+!data/exports/
+!data/exports/**
 
 # ===== 运行时输出 =====
 # logs/ 只放常驻服务日志；历史日志归档到 logs/archive/，仍不入库。
