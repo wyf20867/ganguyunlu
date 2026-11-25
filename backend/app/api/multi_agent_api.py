@@ -42,7 +42,7 @@ def _json(value) -> str:
 def _sse(event: dict) -> str:
     """按 SSE 协议封装一帧：event 名为事件类型，data 为完整 JSON（含 type 字段）。
 
-    格式严格为 `event: X\\ndata: {json}\\n\\n`，与智矿云前端协议一致。
+    格式严格为 `event: X\\ndata: {json}\\n\\n`，供前端按事件流逐段解析。
     """
     return f"event: {event.get('type', 'message')}\ndata: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
 

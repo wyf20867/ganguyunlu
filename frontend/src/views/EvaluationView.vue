@@ -567,7 +567,7 @@ import {
 } from '@element-plus/icons-vue'
 import { knowledgeApi, platformApi } from '../api'
 
-// ---------- 11 条机器规则（编号 / 名称照智矿云 RULE_META 原文，判定由后端按甘谷云路字段适配）----------
+// ---------- 11 条机器规则（编号 / 名称见后端 RULE_META，判定由后端按业务字段适配）----------
 const ruleMeta = {
   '1': { label: '检索召回非空', default: true },
   '2': { label: 'Top1 语义分 ≥ 0.30', default: true },
@@ -848,7 +848,7 @@ const ruleText = (v) => {
   if (v == null || v.na) return '不适用（n/a）'
   return `${v.pass ? '通过' : '失败'}${v.note ? ' · ' + v.note : ''}`
 }
-// 汇总 chip 配色（与智矿云 ruleChipClass 一致）
+// 汇总 chip 配色
 const ruleChipClass = (m) => {
   if (!m) return 'na'
   if (m.fail > 0) return 'bad'

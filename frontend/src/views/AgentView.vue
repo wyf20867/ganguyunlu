@@ -46,7 +46,7 @@
               </div>
             </div>
             <div class="bubble" :class="{ refused: m.run?.refused }">
-              <!-- 实时执行过程：工具调用状态、当前推理、边界提示（对齐智矿云 run-progress） -->
+              <!-- 实时执行过程：工具调用状态、当前推理、边界提示 -->
               <div v-if="m.role !== 'user' && (m.streaming || m.progress?.length)" class="run-progress">
                 <div class="rp-head">
                   <span class="rp-dot" :class="{ live: m.streaming }"></span>
@@ -301,12 +301,12 @@ const sessions = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
-// 对齐智矿云：思考模式 / 快速回答 + 本地工具层 / MCP 工具源 + 停止生成
+// 思考模式 / 快速回答 + 本地工具层 / MCP 工具源 + 停止生成
 const mode = ref(localStorage.getItem('gangu_agent_mode') === 'quick' ? 'quick' : 'thinking')
 const toolSource = ref('local')
 const abortCtrl = ref(null)
 
-// 逐字打字机：16ms 队列 + 自适应提速（与智矿云 Agent.vue 同款节奏）
+// 逐字打字机：16ms 队列 + 自适应提速
 let typeQueue = []
 let typeTimer = null
 function startTypeWriter() {
@@ -364,7 +364,7 @@ function stopGenerate() {
 function deleteMessage(i) {
   messages.value.splice(i, 1)
 }
-// 多轮上下文：把当前画布最近 20 条消息回灌给后端（与智矿云 history[-20:] 一致）
+// 多轮上下文：把当前画布最近 20 条消息回灌给后端
 function buildHistory() {
   return messages.value
     .filter((m) => (m.role === 'user' && m.text) || (m.role === 'bot' && (m.run?.answer || m.text)))

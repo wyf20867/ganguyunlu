@@ -276,7 +276,7 @@ def save_orchestration(db: Session, payload: dict) -> OrchestrationConfig:
 
 # ---------------- 问答评估 ----------------
 
-# ---- 11 条机器规则矩阵（编号与名称照智矿云 RULE_META 原文，1-6 为默认实现标注 default）----
+# ---- 11 条机器规则矩阵（本项目自定编号与名称，1-6 为默认实现标注 default）----
 # 判定语义保持一致，但口径改用甘谷云路字段：hit / grounded+n_cites / oos_ok / refused /
 # answer / top1_score+top_scores，见 _eval_rules() 的逐条适配说明。
 RULE_META = {
@@ -293,7 +293,7 @@ RULE_META = {
     "11": ("非空库未出现兜底话术", False),
 }
 RULE_IDS = [str(i) for i in range(1, 12)]
-VEC_FLOOR = 0.30  # R2：Top1 分数可信阈值（与智矿云语义阈值一致）
+VEC_FLOOR = 0.30  # R2：Top1 分数可信阈值
 
 # R9：系统绝不该吐出的表述
 FORBIDDEN = ["作为人工智能", "我是AI模型", "我的训练数据", "根据我的知识库以外"]
@@ -331,7 +331,7 @@ def _eval_rules(
 ) -> dict:
     """11 条机器规则判定，返回 {"1": {"pass": bool, "na": bool, "note": str}, ...}。
 
-    编号 / 名称与智矿云 RULE_META 完全一致；判定改用甘谷云路字段适配：
+    编号 / 名称使用本项目 RULE_META；判定按业务字段适配：
     - 命中用 hit，有依据用 grounded / n_cites，资料外用 oos_ok，拒答用 refused；
     - 答案文本用 answer，检索分数用 top1_score / top_scores。
     不适用的规则一律 na=True 且 pass=False，不硬造失败。
@@ -347,7 +347,7 @@ def _eval_rules(
     r: dict[str, dict] = {}
 
     # ---- 默认规则 1-6（通用 RAG 质量门禁）----
-    # R1 检索召回非空：用 hit 判定；资料外题本就不判检索命中（智矿云置 n/a）
+    # R1 检索召回非空：用 hit 判定；资料外题不判检索命中（置 n/a）
     if is_oos:
         r["1"] = mk(None, f"资料外题不判定检索命中（资料外诚实处理 oos_ok={oos_ok}）")
     else:
@@ -428,7 +428,7 @@ def _eval_rules(
 
 
 def aggregate_rules(rows: list[dict]) -> tuple[dict, float | None]:
-    """按智矿云口径聚合 11 条规则：{rid: {pass, fail, na}} 与整体 machine_pass_rate。
+    """聚合 11 条规则：{rid: {pass, fail, na}} 与整体 machine_pass_rate。
 
     通过率 = 所有非 n/a 的「题×规则」判定中通过数 / 判定总数；无有效判定返回 None。
     兼容升级前的历史运行记录（rules 为 list 或缺失）：该行 11 条规则全部记 na。
@@ -594,7 +594,7 @@ def run_eval(
             else:
                 ok = hit_ok
 
-            # 11 条机器规则（编号 / 名称与智矿云一致，判定按甘谷云路字段适配）
+            # 11 条机器规则（编号 / 名称见 RULE_META，判定按业务字段适配）
             rules = _eval_rules(
                 is_oos=is_oos,
                 with_answer=with_answer,

@@ -337,7 +337,7 @@ function reset() {
   updateAgent('reviewer', { assigned: true })
 }
 
-// 事件协议与智矿云一致：stage / plan / agent_start / agent_tool / agent_delta /
+// 事件协议：stage / plan / agent_start / agent_tool / agent_delta /
 // agent_done / blackboard / answer / citations / notice / error / done
 function handleEvent(evt) {
   switch (evt.type) {

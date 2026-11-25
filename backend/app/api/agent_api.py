@@ -250,7 +250,7 @@ async def run_stream(
 ):
     """实时事件流：start → round/tool/tool_result/progress/notice/thinking/answer_delta → thought → done。
 
-    与智矿云一致：Agent 在后台线程执行，工具与模型增量通过队列实时推给前端，
+    Agent 在后台线程执行，工具与模型增量通过队列实时推给前端，
     不再是「跑完整条链路再回放」；客户端断开（停止生成）会立即停止后续推送。
     """
     session_no = getattr(payload, "session_no", None)

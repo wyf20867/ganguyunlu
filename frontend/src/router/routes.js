@@ -60,7 +60,7 @@ export const appRoutes = [
     path: 'knowledge',
     name: 'knowledge',
     component: () => import('../views/KnowledgeView.vue'),
-    // 对齐后端：/knowledge/files 等读接口对四种角色开放，写操作仅 admin。
+    // 与后端一致：/knowledge/files 等读接口对四种角色开放，写操作仅 admin。
     // 页面内用 canWrite 收敛上传/删除按钮，因此这里放开只读访问。
     meta: {
       title: '文档列表', group: '知识库管理', icon: 'Document', badgeKey: 'knowledge',

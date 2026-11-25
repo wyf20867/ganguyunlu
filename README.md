@@ -15,12 +15,12 @@
 | 层次 | 选型 | 选择理由 |
 | --- | --- | --- |
 | 后端 | FastAPI + Uvicorn + Python 3.14 + SQLAlchemy 2.0（同步 ORM） | 类型化接口 + 自动 OpenAPI，接口契约清晰 |
-| 数据库 | SQLite 单文件 `data/gangu_road.db`（21 张表） | 免安装、免服务、免端口；单文件可直接用数据库工具打开核对；改 `DATABASE_URL` 一行即可切 MySQL/PostgreSQL |
+| 数据库 | SQLite 单文件 `data/gangu_road.db`（22 张表） | 免安装、免服务、免端口；单文件可直接用数据库工具打开核对；改 `DATABASE_URL` 一行即可切 MySQL/PostgreSQL |
 | 认证 | JWT（PyJWT）+ bcrypt，四角色 RBAC | admin / technician / approver / viewer，页面与接口双层校验 |
 | 前端 | Vue 3 + Vite 5 + Pinia + Vue Router（hash）+ Element Plus + ECharts | 运维看板与流程页面为主，组件生态成熟 |
-| RAG | 本地字符 n-gram 哈希向量（512 维）+ BM25 混合检索；生成走本地 Ollama `qwen3:1.7b` | 检索全程离线、结果可解释，单次检索毫秒级 |
-| Agent | DashScope `qwen-plus` function calling（OpenAI 兼容）+ 10 个只读工具 | 工具选择、参数生成、下一步决策均由模型完成 |
-| 降级 | qwen-plus → 本地 Ollama → 本地规则规划器 | 单链路失败不影响整站可用，实际来源可追溯 |
+| RAG | 本地字符 n-gram 哈希向量（512 维）+ BM25 混合检索；生成走默认服务商（本地 Ollama `qwen3:1.7b` 兜底） | 检索全程离线、结果可解释，单次检索毫秒级 |
+| Agent | 默认服务商或 DashScope `qwen-plus` 的 function calling（OpenAI 兼容）+ 10 个只读工具 | 工具选择、参数生成、下一步决策均由模型完成 |
+| 降级 | 默认服务商 → `.env` 主链路 → 本地 Ollama → 本地规则规划器 | 单链路失败不影响整站可用，实际来源可追溯 |
 | 文档导出 | python-docx 生成月报 DOCX | 养护月报需要可归档的正式文档 |
 | 依赖管理 | uv（`pyproject.toml` + `uv.lock` + `.python-version`=3.14） | 锁定版本、环境可复现；`backend/requirements.txt` 保留作 pip 兜底 |
 | 测试 | pytest + FastAPI TestClient，另有端到端冒烟与固定评估集 | 覆盖权限、幂等、检索、抽取、Agent 边界 |
@@ -39,6 +39,7 @@
 | 知识库 / RAG | txt/md/pdf/docx 上传解析、句子感知分块、混合检索（BM25 0.55 + 向量 0.45，权重可调）、带引用问答、资料外拒答、索引重建与删除同步 |
 | 智能问答 Agent | 10 个只读工具 + 多步依赖 + 步数/超时/预算限制 + 工具级 RBAC；每步参数与结果落库可追溯 |
 | 多智能体协同 | 协调者拆解任务 → 数据/气象/政策三个专业子 Agent 并行执行 → 审核者汇总校验，全过程可视化 |
+| 智能体可视化编排 | 拖拽式 DAG 画布（开始 / 知识检索 / 工具 / 条件分支 / 大模型 / 结束），方案可另存、启用与校验，试运行按拓扑序真实执行并逐步记录状态与耗时 |
 | MCP 协议服务 | 同一批工具以标准 JSON-RPC 暴露，支持 inprocess / HTTP / stdio 三种传输，可被外部客户端发现与调用 |
 | 平台化 | 模型服务配置与自检、智能体编排说明、问答评估、审计日志、用户管理 |
 
@@ -51,17 +52,17 @@
 | 层 | 代码位置 | 职责 |
 | --- | --- | --- |
 | 前端 | `frontend/src/`（views / api / router / stores / layout） | 表单、展示、菜单级权限；不拼 SQL、不直连模型、不持有密钥 |
-| API 层 | `backend/app/api/`（14 个路由模块） | JWT 鉴权、Pydantic v2 校验、幂等判定、错误码映射、`trace_id` 与访问日志 |
+| API 层 | `backend/app/api/`（15 个路由模块） | JWT 鉴权、Pydantic v2 校验、幂等判定、错误码映射、`trace_id` 与访问日志 |
 | 服务层 | `backend/app/services/` | 业务规则、状态机、事务边界、工具级权限二次校验、模型调用与降级 |
-| 数据层 | `models/entities.py` + `models/multi_agent_entities.py` | 21 张表：业务表 + Agent 运行/步骤、幂等表、审核与操作日志、模型服务、编排配置、评估用例 |
-| 模型层 | `services/llm.py` 统一客户端 | RAG：Ollama `qwen3:1.7b`；Agent：`qwen-plus` → Ollama → 规则规划器 |
+| 数据层 | `models/entities.py` + `models/multi_agent_entities.py` | 22 张表：业务表 + Agent 运行/步骤、幂等表、审核与操作日志、模型服务、编排配置、可视化编排方案、评估用例 |
+| 模型层 | `services/llm.py` 统一客户端 | 默认服务商优先；RAG 兜底 Ollama `qwen3:1.7b`，Agent 兜底 Ollama → 规则规划器 |
 
 一次请求的路径：
 
 ```text
 前端 ──JWT + JSON──▶ API ──▶ 服务层 ──┬──▶ ORM ──▶ SQLite（业务读写 / 分块与向量）
-                                     ├──▶ RAG：BM25 0.55 + 向量 0.45 ──▶ Ollama ──▶ 引用 / 拒答
-                                     └──▶ Agent：规划（qwen-plus）──▶ 只读工具 ──▶ SQL ──▶ 下一步 ──▶ 结论
+                                     ├──▶ RAG：BM25 0.55 + 向量 0.45 ──▶ 默认服务商 / Ollama ──▶ 引用 / 拒答
+                                     └──▶ Agent：规划（默认服务商 / qwen-plus）──▶ 只读工具 ──▶ SQL ──▶ 下一步 ──▶ 结论
 ```
 
 ### 3.2 RAG 链路
@@ -75,6 +76,7 @@
 - 检索全程本地计算，不出网；未引入 bge / RRF / Cross-Encoder 重排，换取零外部依赖与可复现。
 - 低于阈值或关键词覆盖不足：`refused=true`、`citations=[]`，**不调用生成模型**，避免编造。
 - 模型超时或不可达：`mode=extractive` 抽取式回答，引用与拒答规则不变。
+- 生成调用显式放宽到 120s（长上下文模型 30s 内常无法完成）；Qwen3 系列透传 `enable_thinking=false` 关闭思考链，避免额外 60–80s 延迟。评估页选择 hybrid / vector / keyword 时，`bm25_weight` 同步作用于命中判定与离线问答的引用构建。
 
 ### 3.3 Agent 链路
 
@@ -93,13 +95,13 @@
 | `query_rain_nowcast` | 未来 2 小时分钟级降水（APISpace，雷达外推） | 全部 |
 | `web_search` | 联网搜索时效性信息（博查 / 智谱 / Tavily，自动选已配置源） | 全部 |
 
-- 边界：最多 `AGENT_MAX_STEPS=5` 步、单工具 10s、单次模型 30s、单链路总预算 90s；超限即停，已执行步骤照常落库。
+- 边界：最多 `AGENT_MAX_STEPS=5` 步、单工具 10s、单次模型默认 30s（RAG 生成调用单独放宽至 120s）、单链路总预算 90s；超限即停，已执行步骤照常落库。
 - 越权在工具层硬拦截（`t_agent_step.status=2`），不依赖提示词自律；Agent 不建单、不改状态、不删数据。
 - 天气与降水工具用于判断施工窗口（摊铺、灌缝怕雨怕低温），与路况、规范条文在同一条链路里串联。
 
 | `plan_source` | 含义 | 触发条件 |
 | --- | --- | --- |
-| `llm:qwen-plus` | 主链路模型规划 | 默认，DashScope 可用 |
+| `llm:qwen-plus` | 主链路模型规划 | `.env` 主链路可用；模型服务管理页配置默认服务商时，来源按实际模型名标注 |
 | `llm:qwen3:1.7b` | 本地 Ollama 兜底规划 | 主链路失败 / 超时 / 密钥缺失 |
 | `local` | 本地规则规划器（不调模型） | 两条模型链路均失败 |
 
@@ -117,6 +119,16 @@
 
 工具 schema 由 `services/agent.py` 的 `TOOLS` 直接转换，执行仍调同一套 `call_tool`，参数校验、角色权限、脱敏、失败判定完全一致。
 
+### 3.6 可视化编排 DAG
+
+`backend/app/api/agent_flow_api.py` + `frontend/src/components/FlowDesigner.vue` 提供拖拽式编排画布，方案存 `t_agent_flow`（第 22 张表）：
+
+- 节点类型 `start / rag / tool / condition / llm / end`；条件节点按 `true / false` 出口选择唯一分支，默认支持 `always`、`contains:关键词`、`length > N` 等表达式。
+- 保存前做结构校验：单一开始、至少一个结束、连线端点合法、条件双分支、Kahn 判环与孤立节点检查；不合法时保存与试运行均被拦截。
+- 试运行按拓扑序只执行**可达子图**：`rag` 复用 `knowledge.search`，`tool` 复用 `agent.execute_tool`（含角色校验），`llm` 走 `platform.resolve_llm` + `llm.chat`（显式 120s 超时）；每步记录状态、耗时与摘要，单节点失败如实标记、不伪造成功。
+- 接口：`GET /flow`、`GET /flow/list`、`PUT /flow`、`POST /flow/activate`、`DELETE /flow/{flow_id}`、`POST /flow/validate`、`POST /flow/run`、`GET /flow/tools`；保存 / 启用 / 删除限 admin，读取与试运行对登录用户开放。
+- 与多智能体的区别：画布是**固定工作流的显式编排**（人定义节点与分支），不是模型自主拆解；主问答链路仍是 ReAct 式的工具调用循环。
+
 ---
 
 ## 四、目录结构
@@ -127,12 +139,13 @@ ganguyunlu/
 │  ├─ app/
 │  │  ├─ main.py                 入口：建表、日志、CORS、静态托管前端、统一异常、/docs
 │  │  ├─ core/                   config / db / deps / errors / security / logging_setup
-│  │  ├─ models/                 21 张表（entities + multi_agent_entities）
+│  │  ├─ models/                 22 张表（entities + multi_agent_entities）
 │  │  ├─ schemas/                Pydantic v2 模型，按业务域拆分并统一 re-export
 │  │  ├─ services/               业务规则、RAG、Agent、多智能体、PCI、导出、审计、llm
-│  │  ├─ api/                    14 个路由模块（auth / inspections / roads / plans /
-│  │  │                          work_orders / knowledge_api / agent_api / multi_agent_api /
-│  │  │                          mcp_api / analytics / dashboard / exports / system / platform_api）
+│  │  ├─ api/                    15 个路由模块（auth / inspections / roads / plans /
+│  │  │                          work_orders / knowledge_api / agent_api / agent_flow_api /
+│  │  │                          multi_agent_api / mcp_api / analytics / dashboard / exports /
+│  │  │                          system / platform_api）
 │  │  ├─ mcp/                    protocol / registry / server / client
 │  │  ├─ parsers/                GPX 轨迹解析
 │  │  └─ resources/              随代码分发的固定数据：示例规范、检测 CSV、演示轨迹
@@ -144,17 +157,17 @@ ganguyunlu/
 │     ├─ views/                  14 个页面：登录、首页、智能问答、问答评估、模型服务、
 │     │                          智能体编排、多智能体、MCP、文档列表、巡查工作台、
 │     │                          路段分析、审核发布、工单中心、用户与系统
-│     ├─ api/ router/ stores/ layout/ components/ styles/
+│     ├─ api/ router/ stores/ layout/ components/（含 FlowDesigner.vue）/ styles/
 │     └─ main.js / App.vue
 ├─ eval/                         评测资产：rag 固定题集与报告、metrics 指标复算、agent 运行证据
-├─ data/                         运行时产物（整体 gitignore）：SQLite 库、上传件、导出件
+├─ data/                         数据库快照与知识资料随仓库分发、随镜像部署；其余运行时产物忽略
 ├─ scripts/                      setup / seed / quality / dev 四层脚本
 ├─ docs/                         设计文档与目录结构规约
 ├─ Makefile                      薄包装，真实逻辑在 scripts/dev/task.py
 └─ pyproject.toml / uv.lock / .python-version
 ```
 
-> **数据三分法**：`data/` 只放运行时产物（不入库），`eval/` 放评测资产（入库），`backend/app/resources/` 放随代码分发的固定数据（入库）。代码资产按模块路径定位，不依赖 `DATA_DIR`，容器内同样成立。
+> **数据三分法（2026-11-24 调整）**：`eval/` 放评测资产，`backend/app/resources/` 放随代码分发的固件，`data/` 放运行时数据。为让云端首次启动即拥有与本地一致的题库和资料，`data/gangu_road.db`、`data/knowledge/**`、`data/exports/**` 已**例外入库并随镜像分发**（`.gitignore` 白名单），其余运行时产物（日志、临时文件等）仍忽略。`backend/app/resources/` 始终按模块路径定位，不依赖 `DATA_DIR`。
 
 ---
 
@@ -164,7 +177,7 @@ ganguyunlu/
 
 ```bash
 uv sync                                        # 按 uv.lock 创建 .venv（Python 3.14）
-uv run python scripts/setup/init_db.py         # 建 21 张表 + 账号 + 3 条县道 + 443 个路段单元 + 20 条规范条文
+uv run python scripts/setup/init_db.py         # 建 22 张表 + 账号 + 3 条县道 + 443 个路段单元 + 20 条规范条文
 uv run python scripts/seed/seed_demo.py        # 1,200 条巡查、病害明细、养护建议、186 条工单
 ```
 
@@ -194,6 +207,11 @@ cd frontend && npm install && npm run build     # 产物由后端静态托管，
 
 开发模式：`npm run dev`（Vite 5173，`/api` 代理到 8000）。
 
+> 与其它项目同时开发时，本项目改用 `8011` 后端 + `5172` 前端，避免端口冲突：
+> `uvicorn app.main:app --app-dir backend --port 8011`；
+> `VITE_PORT=5172 VITE_API_TARGET=http://127.0.0.1:8011 npm run dev`。
+> 后端健康检查路径为 `/healthz`（无 `/api/v1` 前缀）。
+
 ### 4. 容器化部署
 
 ```bash
@@ -204,7 +222,17 @@ docker compose logs -f
 
 访问 <http://127.0.0.1:8012>。镜像为前后端合一：Stage 1 用 `node:20-alpine` 构建前端，Stage 2 用 `python:3.14-slim` 承载 uvicorn + nginx；SQLite 落命名卷 `app-data`，容器重建不丢数据；nginx 已关闭代理缓冲以支持 SSE 流式问答，并将请求体上限设为 25MB。
 
-### 5. 演示账号
+镜像还包含 `data/` 快照（数据库、知识库上传件与导出件）：卷为空时由镜像内容初始化，因此首次启动即有评测用例与知识资料；`start.sh` 的 `init_db` / `seed_demo` 均幂等，不覆盖已有数据。**重新构建镜像会带回这份快照，删除卷也会回到快照状态**，生产环境写入的数据请使用持久化卷。
+
+### 5. 云托管部署（CloudBase）
+
+仓库根目录的 `cloudbaserc.json` 指定环境与云服务名（`ganguyunlu`），源码推送至 Gitee `main` 后由云托管按根目录 `Dockerfile` 重建。当前演示地址：<https://ganguyunlu-349432-13-1534722327.sh.run.tcloudbase.com>。
+
+- 云托管配置：`MinNum=0`（无访问缩容到零，省资源点）、`Cpu=0.5` / `Mem=1`；平台不接受 `InitialDelaySeconds` 修改（复核始终为 2）。
+- 代价：空闲约 30 分钟实例回收，再次访问需要冷启动，首屏可能变慢或短暂 503；服务热时实测响应 0.08–0.11s。若用于对外演示，可临时把 `MinNum` 调为 1 换取秒开，演示后调回 0。
+- 数据口径：云端采用镜像内快照，**重建部署会把数据重置为仓库中 `data/` 的快照**（未挂持久化卷）；本地数据有新变化时，需提交并推送 `data/` 才会同步到云端。敏感凭据通过云托管环境变量注入，不进入仓库与镜像。
+
+### 6. 演示账号
 
 | 用户名 | 密码 | 角色 |
 | --- | --- | --- |
@@ -272,8 +300,10 @@ docker compose logs -f
 
 | 文档 | 说明 |
 | --- | --- |
-| [`docs/道路智慧运维平台设计文档.md`](docs/道路智慧运维平台设计文档.md) | 业务模型、数据表、RAG 与 Agent 详细设计、接口与指标定义（初版设计基线；后续工具扩充、多智能体、MCP 与容器化以本文与 [`CHANGELOG.md`](CHANGELOG.md) 为准） |
-| [`docs/项目目录结构.md`](docs/项目目录结构.md) | 目录职责、数据三分法、命名约定与「新文件放哪」决策表 |
+| [`docs/道路智慧运维平台设计文档.md`](docs/道路智慧运维平台设计文档.md) | 业务模型、表结构、RAG 与 Agent 详细设计、接口与指标定义（初版设计基线；后续工具扩充、多智能体、MCP、可视化编排与部署以本文、本 README 与 [`CHANGELOG.md`](CHANGELOG.md) 为准） |
+| [`docs/智能体流程图.md`](docs/智能体流程图.md) | 单智能体、多智能体与可视化 DAG 的 Mermaid 流程、节点说明、工具与权限子集 |
+| [`docs/项目目录结构.md`](docs/项目目录结构.md) | 目录职责、数据三分法与例外白名单、命名约定与「新文件放哪」决策表 |
+| [`docs/验收记录_四阶段.md`](docs/验收记录_四阶段.md) / [`docs/迭代说明-项目二.md`](docs/迭代说明-项目二.md) / [`docs/迭代说明-项目三.md`](docs/迭代说明-项目三.md) / [`docs/迭代说明-项目四.md`](docs/迭代说明-项目四.md) | 四阶段验收与迭代过程记录（历史口径，以 README / CHANGELOG 为实现基线） |
 | [`CHANGELOG.md`](CHANGELOG.md) / [`VERSION`](VERSION) | 版本变更记录（当前 v1.0.0） |
 
 ## 许可

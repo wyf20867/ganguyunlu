@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "backend"
 FRONTEND = ROOT / "frontend"
 
-# 本项目与智矿云并存时的端口（避开 5173 / 8010 / 8000）
+# 与其它项目并存时使用的端口（避开 5173 / 8010 / 8000）
 API_PORT = "8011"
 WEB_PORT = "5174"
 

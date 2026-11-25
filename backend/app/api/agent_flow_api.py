@@ -1,6 +1,6 @@
 """智能体可视化编排：方案持久化、结构校验与可执行 DAG。
 
-设计口径（对齐可视化画布，适配甘谷云路现有能力）：
+设计口径（匹配可视化画布，适配甘谷云路现有能力）：
 - 画布节点/连线是真实执行计划：start → … → end 按拓扑序执行；
 - 节点类型 start / rag / tool / condition / llm / end；
 - condition 按 sourceHandle=true|false 选择唯一分支；
@@ -35,7 +35,7 @@ TYPE_LABELS = {
     "start": "接收问题", "rag": "知识检索", "tool": "工具调用",
     "condition": "条件分支", "llm": "大模型回答", "end": "输出答案",
 }
-# 画布工具下拉项：与 agent 页可用工具对齐（甘谷云路真实工具）
+# 画布工具下拉项：与 agent 页可用工具一致（甘谷云路真实工具）
 FLOW_TOOLS = [
     {"value": "search_knowledge", "label": "知识检索（简单）"},
     {"value": "query_route_health", "label": "路线健康 / PCI"},

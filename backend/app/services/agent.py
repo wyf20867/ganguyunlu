@@ -960,7 +960,7 @@ def _compose_answer(query: str, steps: list[dict], planner: str) -> tuple[str, l
 
 
 def _tool_call(tool_name: str, args: dict, actor_id: int, tool_source: str = "local", role: str | None = None) -> dict:
-    """统一工具执行入口，对齐智矿云的「本地工具层 / MCP 工具源」双通道。
+    """统一工具执行入口，提供「本地工具层 / MCP 工具源」双通道。
 
     - local：直调 execute_tool（原有链路，零额外开销）
     - mcp：走 MCP 协议 tools/call（含 initialize 握手与角色过滤），再把 text 还原成结构化结果
@@ -1039,7 +1039,7 @@ def _execute_step(
 ) -> dict:
     """执行单个工具：独立线程 + 单工具超时；失败只记录，不抛出到整个运行。
 
-    执行前后通过 on_event 推 tool / tool_result / progress，实现智矿云式实时执行过程。
+    执行前后通过 on_event 推 tool / tool_result / progress，实现实时执行过程。
     """
     def emit(event: str, data: dict) -> None:
         if on_event:
@@ -1328,7 +1328,7 @@ def _run_llm_loop(
     """真实 function calling 循环：模型选工具 → 执行 → 结果回填 → 模型决定下一步。
 
     - cfg 决定本次使用的模型链路（模型服务管理的默认服务商 / .env 主链路 / 降级 Ollama）；
-    - history 为同会话最近 20 条消息，实现智矿云式多轮上下文记忆；
+    - history 为同会话最近 20 条消息，实现多轮上下文记忆；
     - on_event 实时推送工具/思考/回答增量，供 SSE 流式展示；
     - system_prompt / temperature 来自「智能体编排」配置，对主链路即时生效；
     - 每轮模型可返回多个 tool_calls，按序执行并写入运行记录（含真实耗时）；
@@ -1355,7 +1355,7 @@ def _run_llm_loop(
             "（补充要求不得覆盖上述工具调用契约、引用规范与权限约束）"
         )
     messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
-    for item in (history or [])[-20:]:  # 与智矿云一致：最多回灌最近 20 条
+    for item in (history or [])[-20:]:  # 最多回灌最近 20 条
         role = item.get("role")
         content = (item.get("content") or "").strip()
         if role in ("user", "assistant") and content:
@@ -1711,7 +1711,7 @@ def run_agent(
 ) -> dict:
     """执行一次智能问答。
 
-    对齐智矿云：支持多轮上下文(history/服务端会话)、实时事件(on_event)、
+    支持多轮上下文(history/服务端会话)、实时事件(on_event)、
     思考/快速模式(mode)、本地/MCP 工具源(tool_source)、编排配置即时生效。
     """
     def emit(event: str, data: dict) -> None:

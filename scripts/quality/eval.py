@@ -180,7 +180,7 @@ def _suggestion_stats(db) -> dict:
         "suggestion_total": len(plans),
         "suggestion_with_clause": with_ref,
         "suggestion_clause_rate": round(with_ref / len(plans), 4) if plans else 0.0,
-        "note": "建议可用率需人工按 1/3/5 分评 100 条，脚本只给出条文引用覆盖参考",
+        "note": "建议可用率需人工按 1/3/5 分评 100 条，脚本只给出条文引用覆盖情况",
     }
 
 
