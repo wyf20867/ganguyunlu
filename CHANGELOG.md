@@ -2,6 +2,11 @@
 
 ## [未发布]
 
+### 变更（2026-11-25）：冷启动跳过冗余初始化 + 移除 uv.lock
+
+- `start.sh`：检测到 `DATA_DIR/gangu_road.db` 非空时直接跳过 `init_db.py` / `seed_demo.py`，仅在数据库缺失时兜底执行；数据库快照已随镜像固化，省去每次启动两个 Python 进程的幂等检查。
+- `uv.lock` 从仓库移除，依赖以 `pyproject.toml` + `.python-version` 为准；README 启动步骤与目录树口径同步。
+
 > 历史条目中出现的 `提交材料/` 与 `data/eval/` 等路径为当时口径：2026-11-19 仓库整改后交付物并入 `docs/`，评测资产迁至顶层 `eval/`，以 [`README.md`](README.md) 与 [`docs/项目目录结构.md`](docs/项目目录结构.md) 为准。
 
 ### 运维（2026-11-25）：云托管常驻策略与成本权衡
@@ -14,7 +19,7 @@
 ### 变更（2026-11-24）：本地数据随镜像分发，云端问答评估数据一致
 
 - `.dockerignore`：移除 `*.db` / `data` 的排除，让 SQLite 快照与知识资料进入构建上下文；`.env` 仍排除。
-- `Dockerfile`：新增 `COPY data/ ./data/`，放在 `COPY scripts/` 之后；`start.sh` 的 `init_db` / `seed_demo` 幂等，不覆盖快照。
+- `Dockerfile`：新增 `COPY data/ ./data/`，放在 `COPY scripts/` 之后；`start.sh` 仅在数据库缺失时执行 `init_db` / `seed_demo`（后续冷启动优化会跳过固化库的冗余检查），不覆盖快照。
 - `.gitignore`：`data/gangu_road.db`、`data/knowledge/**`、`data/exports/**` 加入白名单；否则云端从 Git 克隆时缺少 `data/` 目录，镜像构建直接失败（已实测）。
 - 新增 `cloudbaserc.json`（envId + 服务名 `ganguyunlu`），云端演示地址见 README 第五章。
 - 影响：**重新部署会把云端数据重置为仓库内的 `data/` 快照**（当前未挂持久化卷）；本地数据变更后需提交并推送 `data/` 才会同步。凭据继续走环境变量，不入库、不进镜像。

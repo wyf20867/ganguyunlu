@@ -22,7 +22,7 @@
 | Agent | 默认服务商或 DashScope `qwen-plus` 的 function calling（OpenAI 兼容）+ 10 个只读工具 | 工具选择、参数生成、下一步决策均由模型完成 |
 | 降级 | 默认服务商 → `.env` 主链路 → 本地 Ollama → 本地规则规划器 | 单链路失败不影响整站可用，实际来源可追溯 |
 | 文档导出 | python-docx 生成月报 DOCX | 养护月报需要可归档的正式文档 |
-| 依赖管理 | uv（`pyproject.toml` + `uv.lock` + `.python-version`=3.14） | 锁定版本、环境可复现；`backend/requirements.txt` 保留作 pip 兜底 |
+| 依赖管理 | uv（`pyproject.toml` + `.python-version`=3.14；`uv.lock` 已从仓库移除） | 由声明文件现场解析依赖；`backend/requirements.txt` 保留作 pip 兜底 |
 | 测试 | pytest + FastAPI TestClient，另有端到端冒烟与固定评估集 | 覆盖权限、幂等、检索、抽取、Agent 边界 |
 
 ---
@@ -164,7 +164,7 @@ ganguyunlu/
 ├─ scripts/                      setup / seed / quality / dev 四层脚本
 ├─ docs/                         设计文档与目录结构规约
 ├─ Makefile                      薄包装，真实逻辑在 scripts/dev/task.py
-└─ pyproject.toml / uv.lock / .python-version
+└─ pyproject.toml / .python-version（uv.lock 已移除）
 ```
 
 > **数据三分法（2026-11-24 调整）**：`eval/` 放评测资产，`backend/app/resources/` 放随代码分发的固件，`data/` 放运行时数据。为让云端首次启动即拥有与本地一致的题库和资料，`data/gangu_road.db`、`data/knowledge/**`、`data/exports/**` 已**例外入库并随镜像分发**（`.gitignore` 白名单），其余运行时产物（日志、临时文件等）仍忽略。`backend/app/resources/` 始终按模块路径定位，不依赖 `DATA_DIR`。
@@ -176,7 +176,7 @@ ganguyunlu/
 ### 1. 初始化数据（uv）
 
 ```bash
-uv sync                                        # 按 uv.lock 创建 .venv（Python 3.14）
+uv sync                                        # 按 pyproject.toml 解析并创建 .venv（Python 3.14）
 uv run python scripts/setup/init_db.py         # 建 22 张表 + 账号 + 3 条县道 + 443 个路段单元 + 20 条规范条文
 uv run python scripts/seed/seed_demo.py        # 1,200 条巡查、病害明细、养护建议、186 条工单
 ```
@@ -222,7 +222,7 @@ docker compose logs -f
 
 访问 <http://127.0.0.1:8012>。镜像为前后端合一：Stage 1 用 `node:20-alpine` 构建前端，Stage 2 用 `python:3.14-slim` 承载 uvicorn + nginx；SQLite 落命名卷 `app-data`，容器重建不丢数据；nginx 已关闭代理缓冲以支持 SSE 流式问答，并将请求体上限设为 25MB。
 
-镜像还包含 `data/` 快照（数据库、知识库上传件与导出件）：卷为空时由镜像内容初始化，因此首次启动即有评测用例与知识资料；`start.sh` 的 `init_db` / `seed_demo` 均幂等，不覆盖已有数据。**重新构建镜像会带回这份快照，删除卷也会回到快照状态**，生产环境写入的数据请使用持久化卷。
+镜像还包含 `data/` 快照（数据库、知识库上传件与导出件）：卷为空时由镜像内容初始化，因此首次启动即有评测用例与知识资料；`start.sh` 检测到镜像内已有非空数据库时跳过 `init_db` / `seed_demo` 以缩短冷启动，仅在数据库缺失时才执行初始化，因此不会覆盖快照。**重新构建镜像会带回这份快照，删除卷也会回到快照状态**，生产环境写入的数据请使用持久化卷。
 
 ### 5. 云托管部署（CloudBase）
 
