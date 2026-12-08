@@ -30,6 +30,12 @@ export const inspectionApi = {
   uploadTrack: (formData) => http.post('/inspections/upload-track', formData),
   uploadPhotos: (formData) => http.post('/inspections/upload-photos', formData),
   photoUrl: (name) => {
+    if (import.meta.env.VITE_DEMO === '1') {
+      // 演示模式没有图片服务：用内联 SVG 占位，避免照片墙整片裂图
+      const label = String(name || 'photo').replace(/[<>&"']/g, '')
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect width="360" height="240" fill="#e8edf3"/><rect x="12" y="12" width="336" height="180" fill="#d5dde7"/><text x="180" y="116" font-family="sans-serif" font-size="15" fill="#7a8ca3" text-anchor="middle">现场照片</text><text x="180" y="146" font-family="sans-serif" font-size="11" fill="#93a4b8" text-anchor="middle">${label}</text><text x="180" y="218" font-family="sans-serif" font-size="11" fill="#93a4b8" text-anchor="middle">演示占位图</text></svg>`
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+    }
     const token = localStorage.getItem('gangu_token') || ''
     return `${http.defaults.baseURL}/inspections/photos/${encodeURIComponent(name)}?token=${encodeURIComponent(token)}`
   }
